@@ -32,6 +32,7 @@ class Simulation extends EventEmitter {
     this.settings = {
       velocidade: 120, // potes/min
       tempPasteurizacao: 82, // °C
+      tempFreezer: -5.5, // °C (saída do freezer)
       overrun: 100, // %
       pesoAlvo: 750, // g
       tempTunel: -35, // °C
@@ -65,6 +66,7 @@ class Simulation extends EventEmitter {
           type: t.type,
           decimals: t.decimals ?? 0,
           baseNoise: t.noise ?? 0,
+          sp: !!t.sp,
           noiseFactor: 1, // multiplicador do ruído (UI)
           offset: 0, // desvio/drift aplicado (UI)
           frozen: false, // sensor travado
@@ -87,7 +89,19 @@ class Simulation extends EventEmitter {
     this._p("Embaladora_1.Nivel_Filme", 100);
     this._p("Robo_1.Tempo_Ciclo", 0);
     this._acc = { potes: 0, rej: 0, caixas: 0, ciclos: 0 };
+    this._syncSetpoints();
     this._publishAll();
+  }
+
+  // setpoints também são tags do CLP (o ETL leva ao UNS para comparar PV x SP)
+  _syncSetpoints() {
+    const s = this.settings;
+    this._p("Pasteurizador_1.Temperatura_SP", s.tempPasteurizacao);
+    this._p("Freezer_1.Temperatura_Saida_SP", s.tempFreezer);
+    this._p("Freezer_1.Overrun_SP", s.overrun);
+    this._p("Envasadora_1.Velocidade_SP", s.velocidade);
+    this._p("Envasadora_1.Peso_Medio_SP", s.pesoAlvo);
+    this._p("Tunel_Endurecimento_1.Temperatura_SP", s.tempTunel);
   }
 
   // ---------- API ----------
@@ -125,6 +139,7 @@ class Simulation extends EventEmitter {
     };
     num("velocidade", 0, 250);
     num("tempPasteurizacao", 60, 95);
+    num("tempFreezer", -9, -2);
     num("overrun", 0, 150);
     num("pesoAlvo", 300, 2000);
     num("tempTunel", -45, -15);
@@ -136,6 +151,7 @@ class Simulation extends EventEmitter {
     const oldInterval = s.intervaloMs;
     num("intervaloMs", 200, 10000);
     if (s.intervaloMs !== oldInterval && this.timer) this._schedule();
+    this._syncSetpoints();
     this._addLog(`Configuração alterada: ${Object.keys(patch).join(", ")}`);
   }
 
@@ -240,6 +256,7 @@ class Simulation extends EventEmitter {
         nodeId: t.nodeId,
         unit: t.unit,
         type: t.type,
+        sp: t.sp,
         value: t.value,
         quality: t.quality,
         noiseFactor: t.noiseFactor,
@@ -302,7 +319,7 @@ class Simulation extends EventEmitter {
 
     // Freezer
     const frzOn = on("Freezer_1");
-    const frzT = estado.Freezer_1 === 2 ? 1.5 : flowing ? -5.5 - (s.overrun - 100) * 0.01 : frzOn ? -3.5 : 4;
+    const frzT = estado.Freezer_1 === 2 ? 1.5 : flowing ? s.tempFreezer : frzOn ? s.tempFreezer + 2 : 4;
     this._p("Freezer_1.Temperatura_Saida", lag(this._g("Freezer_1.Temperatura_Saida"), frzT, dt, 15));
     if (flowing) this._p("Freezer_1.Overrun", lag(this._g("Freezer_1.Overrun"), s.overrun, dt, 8));
     else if (!frzOn) this._p("Freezer_1.Overrun", lag(this._g("Freezer_1.Overrun"), 0, dt, 20));
@@ -362,6 +379,7 @@ class Simulation extends EventEmitter {
     const torque = on("Robo_1") ? (flowing ? 55 + 10 * Math.sin(nowMs / 1500) : 12) : 3;
     this._p("Robo_1.Torque_J1", lag(this._g("Robo_1.Torque_J1"), torque, dt, 1));
 
+    this._syncSetpoints();
     this._publishAll();
     this.emit("tick", this);
   }

@@ -42,10 +42,10 @@ Tudo roda no Railway.
 
 ```
 nodered/unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1/
-├── Pasteurizador_1/        Temperatura · Vazao · Pressao · Estado
-├── Freezer_1/              Temperatura_Saida · Overrun · Velocidade_Dasher · Corrente_Motor · Estado
-├── Envasadora_1/           Velocidade · Contador_Produzido · Contador_Rejeitado · Peso_Medio · Produto · Estado
-├── Tunel_Endurecimento_1/  Temperatura · Velocidade_Esteira · Estado
+├── Pasteurizador_1/        Temperatura (+_SP) · Vazao · Pressao · Estado
+├── Freezer_1/              Temperatura_Saida (+_SP) · Overrun (+_SP) · Velocidade_Dasher · Corrente_Motor · Estado
+├── Envasadora_1/           Velocidade (+_SP) · Contador_Produzido · Contador_Rejeitado · Peso_Medio (+_SP) · Produto · Estado
+├── Tunel_Endurecimento_1/  Temperatura (+_SP) · Velocidade_Esteira · Estado
 ├── Embaladora_1/           Velocidade · Contador_Caixas · Nivel_Filme · Estado
 ├── Robo_1/                 Ciclos · Tempo_Ciclo · Paletes_Completos · Torque_J1 · Estado
 └── KPI/                    OEE · Disponibilidade · Performance · Qualidade   (calculados no Node-RED)
@@ -58,6 +58,9 @@ Payload de cada tag (publicado com *retain*):
   "timestamp": "2026-12-08T14:52:18.225Z",
   "source": { "protocol": "OPC UA", "nodeId": "ns=1;s=ENV01.VEL_ATUAL" } }
 ```
+
+`_SP` são os setpoints (ex.: `Temperatura_SP`), ajustados na página do simulador. O Grafana compara cada
+variável com o seu setpoint e gera alertas quando ela sai da tolerância.
 
 O prefixo `nodered/` (e `highbyte/`) existe para comparar as duas ferramentas lado a lado. Num UNS de
 produção, a raiz seria direto `unilever/...` (no Node-RED, basta definir `UNS_PREFIX` vazio).

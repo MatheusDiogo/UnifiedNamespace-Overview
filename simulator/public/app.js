@@ -18,14 +18,16 @@ const MODES = [
   ["setup", "Setup"],
   ["parado", "Parar"],
 ];
+// [chave, rótulo, min, max, passo, unidade, grupo]
 const SETTINGS = [
-  ["velocidade", "Velocidade da linha", 0, 200, 5, "potes/min"],
-  ["tempPasteurizacao", "Temp. pasteurização", 70, 90, 0.5, "°C"],
-  ["overrun", "Overrun alvo", 60, 130, 1, "%"],
-  ["pesoAlvo", "Peso alvo do pote", 500, 1000, 10, "g"],
-  ["tempTunel", "Temp. do túnel", -45, -20, 1, "°C"],
-  ["refugo", "Refugo base", 0, 20, 0.5, "%"],
-  ["intervaloMs", "Intervalo de scan", 250, 5000, 250, "ms"],
+  ["tempPasteurizacao", "Temperatura", 70, 90, 0.5, "°C", "🔥 Pasteurizador_1"],
+  ["tempFreezer", "Temp. de saída", -8, -3, 0.1, "°C", "❄️ Freezer_1"],
+  ["overrun", "Overrun", 60, 130, 1, "%", "❄️ Freezer_1"],
+  ["velocidade", "Velocidade", 0, 200, 5, "potes/min", "🥫 Envasadora_1"],
+  ["pesoAlvo", "Peso alvo", 500, 1000, 10, "g", "🥫 Envasadora_1"],
+  ["refugo", "Refugo base", 0, 20, 0.5, "%", "🥫 Envasadora_1"],
+  ["tempTunel", "Temperatura", -45, -20, 1, "°C", "🧊 Tunel_Endurecimento_1"],
+  ["intervaloMs", "Scan do CLP", 250, 5000, 250, "ms", "⚙️ Simulação"],
 ];
 
 // ---------------- util ----------------
@@ -108,14 +110,28 @@ function buildLine() {
 
 function buildSettings() {
   const f = $("#settingsForm");
-  f.innerHTML =
-    SETTINGS.map(
-      ([k, l, min, max, step, u]) => `<div class="set-row"><label for="set-${k}">${l}</label>
-      <input type="range" id="set-${k}" name="${k}" min="${min}" max="${max}" step="${step}" />
-      <output id="out-${k}"></output></div>`
-    ).join("") +
-    `<div class="set-row"><label for="set-produto">Produto (SKU)</label>
-      <select id="set-produto" name="produto">${CONFIG.produtos.map((p) => `<option>${esc(p)}</option>`).join("")}</select></div>`;
+  const groups = [];
+  for (const s of SETTINGS) {
+    let g = groups.find((x) => x.name === s[6]);
+    if (!g) groups.push((g = { name: s[6], items: [] }));
+    g.items.push(s);
+  }
+  f.innerHTML = groups
+    .map(
+      (g) => `<div class="set-group"><h4>${esc(g.name)}</h4>${g.items
+        .map(
+          ([k, l, min, max, step]) => `<div class="set-row"><label for="set-${k}">${l}</label>
+          <input type="range" id="set-${k}" name="${k}" min="${min}" max="${max}" step="${step}" />
+          <output id="out-${k}"></output></div>`
+        )
+        .join("")}${
+        g.name.includes("Envasadora")
+          ? `<div class="set-row"><label for="set-produto">Produto (SKU)</label>
+          <select id="set-produto" name="produto">${CONFIG.produtos.map((p) => `<option>${esc(p)}</option>`).join("")}</select></div>`
+          : ""
+      }</div>`
+    )
+    .join("");
   for (const [k, , , , , u] of SETTINGS) {
     const inp = $(`#set-${k}`);
     inp.addEventListener("input", () => ($(`#out-${k}`).textContent = `${fmt(Number(inp.value))} ${u}`));
@@ -133,13 +149,13 @@ function buildTagTable(sim) {
       lastAsset = t.asset;
       html += `<tr class="group"><td colspan="8">${esc(t.asset)}</td></tr>`;
     }
-    const isNum = t.type !== "String";
+    const isNum = t.type !== "String" && !t.sp; // setpoints: só leitura (mude pelos sliders)
     html += `<tr data-key="${t.key}">
       <td class="mono">${esc(t.nodeId)}</td>
       <td>${esc(t.name)} <span class="muted">${esc(t.unit)}</span></td>
       <td class="num mono" data-v></td>
       <td><span class="q" data-q></span></td>
-      <td>${t.type === "Double" ? `<input type="range" min="0" max="10" step="0.5" data-ctl="noiseFactor" /><span class="nf" data-nf></span>` : ""}</td>
+      <td>${t.type === "Double" && !t.sp ? `<input type="range" min="0" max="10" step="0.5" data-ctl="noiseFactor" /><span class="nf" data-nf></span>` : ""}</td>
       <td>${isNum ? `<input type="number" step="any" data-ctl="offset" />` : ""}</td>
       <td><input type="checkbox" data-ctl="frozen" /></td>
       <td><input type="checkbox" data-ctl="bad" /></td>
@@ -183,8 +199,11 @@ function renderSim(sim) {
     badge.textContent = ESTADO_TXT[st.estado] || st.estado;
     $$(".modes button", card).forEach((b) => b.classList.toggle("sel", b.dataset.mode === st.mode));
     $("[data-vals]", card).innerHTML = sim.tags
-      .filter((t) => t.asset === a.id && t.name !== "Estado" && t.name !== "Produto")
-      .map((t) => `<div><span title="${esc(t.name)}">${esc(t.name.replace(/_/g, " "))}</span><b class="${t.quality !== "GOOD" ? "q-bad" : ""}">${fmt(t.value)} ${esc(t.unit)}</b></div>`)
+      .filter((t) => t.asset === a.id && t.name !== "Estado" && t.name !== "Produto" && !t.sp)
+      .map((t) => {
+        const sp = tags[`${t.key}_SP`];
+        return `<div><span title="${esc(t.name)}">${esc(t.name.replace(/_/g, " "))}</span><b class="${t.quality !== "GOOD" ? "q-bad" : ""}">${fmt(t.value)} ${esc(t.unit)}${sp ? `<span class="sp">SP ${fmt(sp.value)}</span>` : ""}</b></div>`;
+      })
       .join("");
   }
 
@@ -221,12 +240,6 @@ function renderSim(sim) {
     }
   }
 
-  // log
-  $("#log").innerHTML = sim.log
-    .slice()
-    .reverse()
-    .map((l) => `<li><time>${new Date(l.ts).toLocaleTimeString("pt-BR")}</time>${esc(l.msg)}</li>`)
-    .join("");
 }
 
 function renderStatus(st) {

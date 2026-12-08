@@ -13,9 +13,9 @@ botão), faça login no Node-RED dentro da aba e clique **Zerar contadores** + *
 | 4 | UNS Explorer | Expandir `nodered/unilever/.../LINHA_1/Envasadora_1` e clicar numa tag | O mesmo dado com nome, hierarquia ISA-95, unidade, qualidade e timestamp. Esse é o UNS. |
 | 5 | Node-RED | Abrir o flow 1 | Quatro nós: assinar, mapear, contextualizar, publicar. O OEE é calculado *a partir do UNS*. |
 | 6 | Simulação | Cenário **Falha no freezer** | A linha inteira para (AGUARDANDO). |
-| 7 | UNS Explorer / Grafana | Ver `Freezer_1/Estado = 2 · FALHA` e a faixa vermelha no state timeline; o OEE cai | Qualquer consumidor (MES, manutenção, BI) recebeu o evento ao mesmo tempo. |
+| 7 | UNS Explorer / Grafana | Ver `Freezer_1/Estado = 2 · FALHA`, o alerta CRÍTICO, a faixa vermelha no timeline e o OEE caindo | Qualquer consumidor (MES, manutenção, BI) recebeu o evento ao mesmo tempo. |
 | 8 | Simulação | Cenário **Perda de comunicação** | A qualidade OPC UA vira BAD, e o UNS carrega essa informação (`"quality":"BAD"`) em vez de mentir. |
-| 9 | Simulação | Cenário **Drift no overrun** | O sensor "mente" +18 %: o refugo sobe e o OEE (qualidade) cai. Dado contextualizado ajuda a achar a causa. |
+| 9 | Simulação / Grafana | Cenário **Drift no overrun** (veja o desvio em “Processo × setpoint”) | O sensor "mente" +18 %: o refugo sobe e o OEE (qualidade) cai. Dado contextualizado ajuda a achar a causa. |
 | 10 | HighByte (outra aba do navegador) | Mostrar modelo + instância + pipeline | A mesma origem, com outra abordagem: modelagem primeiro, um objeto por equipamento. |
 | 11 | UNS Explorer | Clicar numa tag `nodered/...`: o painel mostra o equivalente em `highbyte/...` | Comparar formato de payload, esforço e governança. |
 | 12 | Grafana | Linha “Node-RED × HighByte” | Mesma variável pelas duas ferramentas, latência e volume de mensagens. |

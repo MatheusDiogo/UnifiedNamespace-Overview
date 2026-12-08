@@ -23,7 +23,7 @@
     ]
   },
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "templating": {
     "list": [
       {
@@ -73,6 +73,171 @@
     },
     {
       "id": 2,
+      "type": "stat",
+      "title": "Status dos equipamentos",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "interval": "5s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH ult AS (\n  SELECT DISTINCT ON (asset, tag) time, asset, tag, value_num, value_text, quality\n  FROM uns_history\n  WHERE source = '$source' AND asset <> 'KPI' AND time > now() - interval '10 minutes'\n  ORDER BY asset, tag, time DESC\n)\nSELECT CASE asset WHEN 'Pasteurizador_1' THEN 'Pasteurizador' WHEN 'Freezer_1' THEN 'Freezer' WHEN 'Envasadora_1' THEN 'Envasadora' WHEN 'Tunel_Endurecimento_1' THEN 'Túnel' WHEN 'Embaladora_1' THEN 'Embaladora' WHEN 'Robo_1' THEN 'Robô' ELSE asset END AS \"Equipamento\",\n       COALESCE(value_text, value_num::int::text) AS \"Estado\"\nFROM ult\nWHERE tag = 'Estado'\nORDER BY CASE asset WHEN 'Pasteurizador_1' THEN 0 WHEN 'Freezer_1' THEN 1 WHEN 'Envasadora_1' THEN 2 WHEN 'Tunel_Endurecimento_1' THEN 3 WHEN 'Embaladora_1' THEN 4 WHEN 'Robo_1' THEN 5 ELSE 99 END"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "PARADO",
+                  "color": "#64748b",
+                  "index": 5
+                },
+                "1": {
+                  "text": "PRODUZINDO",
+                  "color": "green",
+                  "index": 6
+                },
+                "2": {
+                  "text": "FALHA",
+                  "color": "red",
+                  "index": 7
+                },
+                "3": {
+                  "text": "SETUP",
+                  "color": "purple",
+                  "index": 8
+                },
+                "4": {
+                  "text": "AGUARDANDO",
+                  "color": "yellow",
+                  "index": 9
+                },
+                "PARADO": {
+                  "text": "PARADO",
+                  "color": "#64748b",
+                  "index": 0
+                },
+                "PRODUZINDO": {
+                  "text": "PRODUZINDO",
+                  "color": "green",
+                  "index": 1
+                },
+                "FALHA": {
+                  "text": "FALHA",
+                  "color": "red",
+                  "index": 2
+                },
+                "SETUP": {
+                  "text": "SETUP",
+                  "color": "purple",
+                  "index": 3
+                },
+                "AGUARDANDO": {
+                  "text": "AGUARDANDO",
+                  "color": "yellow",
+                  "index": 4
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#64748b"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^Estado$/",
+          "values": true
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Potes/min",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 0,
+        "y": 5
+      },
+      "interval": "5s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(value_num) AS \"Potes/min\"\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Envasadora_1' AND tag = 'Velocidade'\nGROUP BY 1\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "Velocidade da envasadora (potes por minuto)"
+    },
+    {
+      "id": 4,
       "type": "gauge",
       "title": "OEE (janela 15 min)",
       "datasource": {
@@ -81,9 +246,9 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 10,
-        "x": 0,
-        "y": 1
+        "w": 7,
+        "x": 4,
+        "y": 5
       },
       "targets": [
         {
@@ -138,7 +303,7 @@
       }
     },
     {
-      "id": 3,
+      "id": 5,
       "type": "stat",
       "title": "Potes bons",
       "datasource": {
@@ -148,9 +313,10 @@
       "gridPos": {
         "h": 7,
         "w": 3,
-        "x": 10,
-        "y": 1
+        "x": 11,
+        "y": 5
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -191,7 +357,7 @@
       }
     },
     {
-      "id": 4,
+      "id": 6,
       "type": "stat",
       "title": "Rejeitados",
       "datasource": {
@@ -201,9 +367,10 @@
       "gridPos": {
         "h": 7,
         "w": 3,
-        "x": 13,
-        "y": 1
+        "x": 14,
+        "y": 5
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -244,7 +411,7 @@
       }
     },
     {
-      "id": 5,
+      "id": 7,
       "type": "stat",
       "title": "Caixas",
       "datasource": {
@@ -253,10 +420,11 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 3,
-        "x": 16,
-        "y": 1
+        "w": 2,
+        "x": 17,
+        "y": 5
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -297,7 +465,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 8,
       "type": "stat",
       "title": "Paletes",
       "datasource": {
@@ -308,8 +476,9 @@
         "h": 7,
         "w": 2,
         "x": 19,
-        "y": 1
+        "y": 5
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -350,7 +519,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 9,
       "type": "stat",
       "title": "Produto",
       "datasource": {
@@ -361,8 +530,9 @@
         "h": 7,
         "w": 3,
         "x": 21,
-        "y": 1
+        "y": 5
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -403,9 +573,9 @@
       }
     },
     {
-      "id": 8,
-      "type": "state-timeline",
-      "title": "Estado dos equipamentos",
+      "id": 10,
+      "type": "table",
+      "title": "Alertas ativos",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "timescale"
@@ -414,8 +584,10 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 8
+        "y": 12
       },
+      "interval": "5s",
+      "description": "Equipamento fora de produção, variável de processo fora do setpoint, qualidade OPC UA ruim, bobina de filme no fim e dados parados no UNS.",
       "targets": [
         {
           "refId": "A",
@@ -425,8 +597,125 @@
           },
           "editorMode": "code",
           "rawQuery": true,
-          "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset AS metric, last(value_num, time) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND tag = 'Estado' AND value_num IS NOT NULL\nGROUP BY 1, 2\nORDER BY 1"
+          "format": "table",
+          "rawSql": "WITH ult AS (\n  SELECT DISTINCT ON (asset, tag) time, asset, tag, value_num, value_text, quality\n  FROM uns_history\n  WHERE source = '$source' AND asset <> 'KPI' AND time > now() - interval '10 minutes'\n  ORDER BY asset, tag, time DESC\n),\nestado AS (\n  SELECT asset, COALESCE(value_text, value_num::int::text) AS st FROM ult WHERE tag = 'Estado'\n),\ntol(asset, tag, tol) AS (VALUES ('Pasteurizador_1', 'Temperatura', 1.5::float8), ('Freezer_1', 'Temperatura_Saida', 0.5::float8), ('Freezer_1', 'Overrun', 5::float8), ('Envasadora_1', 'Velocidade', 5::float8), ('Envasadora_1', 'Peso_Medio', 15::float8), ('Tunel_Endurecimento_1', 'Temperatura', 2::float8)),\nalertas AS (\n  -- equipamento fora de produção\n  SELECT CASE WHEN e.st IN ('FALHA', '2') THEN 1 WHEN e.st IN ('SETUP', '3') THEN 3 ELSE 2 END AS prio,\n         e.asset AS equipamento,\n         'Equipamento em ' || CASE e.st WHEN '0' THEN 'PARADO' WHEN '2' THEN 'FALHA' WHEN '3' THEN 'SETUP' WHEN '4' THEN 'AGUARDANDO' ELSE e.st END AS alerta,\n         CASE WHEN e.st IN ('AGUARDANDO', '4') THEN 'bloqueado por outro equipamento da linha' ELSE '' END AS detalhe\n  FROM estado e\n  WHERE e.st NOT IN ('PRODUZINDO', '1')\n  UNION ALL\n  -- variável de processo fora do setpoint (só com o equipamento produzindo)\n  SELECT CASE WHEN abs(pv.value_num - sp.value_num) > 2 * t.tol THEN 1 ELSE 2 END,\n         pv.asset,\n         pv.tag || ' fora do setpoint',\n         'PV ' || round(pv.value_num::numeric, 2) || ' · SP ' || round(sp.value_num::numeric, 2) || ' · tolerância ±' || t.tol\n  FROM ult pv\n  JOIN ult sp ON sp.asset = pv.asset AND sp.tag = pv.tag || '_SP'\n  JOIN tol t ON t.asset = pv.asset AND t.tag = pv.tag\n  JOIN estado e ON e.asset = pv.asset AND e.st IN ('PRODUZINDO', '1')\n  WHERE abs(pv.value_num - sp.value_num) > t.tol\n  UNION ALL\n  -- qualidade OPC UA ruim\n  SELECT 1, asset, tag || ' com qualidade ' || quality, 'falha de sensor ou de comunicação'\n  FROM ult WHERE quality IS NOT NULL AND quality <> 'GOOD'\n  UNION ALL\n  SELECT 2, asset, 'Bobina de filme acabando', 'nível ' || round(value_num::numeric, 1) || ' %'\n  FROM ult WHERE asset = 'Embaladora_1' AND tag = 'Nivel_Filme' AND value_num < 10\n  UNION ALL\n  -- dados parados (o ETL republica tudo a cada 10 s)\n  SELECT 1, asset, 'Sem dados no UNS há ' || extract(epoch FROM now() - max(time))::int || ' s', 'ETL ou comunicação parados'\n  FROM ult GROUP BY asset HAVING max(time) < now() - interval '30 seconds'\n)\nSELECT prio, CASE prio WHEN 1 THEN 'CRÍTICO' WHEN 2 THEN 'ALERTA' WHEN 3 THEN 'INFO' ELSE 'OK' END AS \"Severidade\",\n       equipamento AS \"Equipamento\", alerta AS \"Alerta\", detalhe AS \"Detalhe\"\nFROM (\n  SELECT * FROM alertas\n  UNION ALL\n  SELECT 9, '—', 'Nenhum alerta ativo', '' WHERE NOT EXISTS (SELECT 1 FROM alertas)\n) a\nORDER BY prio, equipamento"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severidade"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "CRÍTICO": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "ALERTA": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "INFO": {
+                        "color": "purple",
+                        "index": 2
+                      },
+                      "OK": {
+                        "color": "green",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Equipamento"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "prio"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "state-timeline",
+      "title": "Estado dos equipamentos ao longo do tempo",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "interval": "10s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval),\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Pasteurizador_1') AS \"Pasteurizador\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Freezer_1') AS \"Freezer\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Envasadora_1') AS \"Envasadora\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Tunel_Endurecimento_1') AS \"Túnel\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Embaladora_1') AS \"Embaladora\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Robo_1') AS \"Robô\"\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND tag = 'Estado'\nGROUP BY 1\nORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -438,24 +727,49 @@
                 "0": {
                   "text": "PARADO",
                   "color": "#64748b",
-                  "index": 0
+                  "index": 5
                 },
                 "1": {
                   "text": "PRODUZINDO",
                   "color": "green",
-                  "index": 1
+                  "index": 6
                 },
                 "2": {
                   "text": "FALHA",
                   "color": "red",
-                  "index": 2
+                  "index": 7
                 },
                 "3": {
                   "text": "SETUP",
                   "color": "purple",
-                  "index": 3
+                  "index": 8
                 },
                 "4": {
+                  "text": "AGUARDANDO",
+                  "color": "yellow",
+                  "index": 9
+                },
+                "PARADO": {
+                  "text": "PARADO",
+                  "color": "#64748b",
+                  "index": 0
+                },
+                "PRODUZINDO": {
+                  "text": "PRODUZINDO",
+                  "color": "green",
+                  "index": 1
+                },
+                "FALHA": {
+                  "text": "FALHA",
+                  "color": "red",
+                  "index": 2
+                },
+                "SETUP": {
+                  "text": "SETUP",
+                  "color": "purple",
+                  "index": 3
+                },
+                "AGUARDANDO": {
                   "text": "AGUARDANDO",
                   "color": "yellow",
                   "index": 4
@@ -464,28 +778,21 @@
             }
           ],
           "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#64748b",
-                "value": null
-              }
-            ]
+            "mode": "fixed",
+            "fixedColor": "#64748b"
           },
           "custom": {
-            "fillOpacity": 80,
-            "lineWidth": 0
+            "fillOpacity": 85,
+            "lineWidth": 0,
+            "spanNulls": true
           }
         },
         "overrides": []
       },
       "options": {
         "mergeValues": true,
-        "showValue": "never",
-        "alignValue": "left",
+        "showValue": "auto",
+        "alignValue": "center",
         "rowHeight": 0.85,
         "legend": {
           "showLegend": true,
@@ -498,22 +805,22 @@
       }
     },
     {
-      "id": 9,
+      "id": 12,
       "type": "row",
-      "title": "Processo",
+      "title": "Processo × setpoint",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 16
+        "y": 29
       },
       "panels": []
     },
     {
-      "id": 10,
+      "id": 13,
       "type": "timeseries",
-      "title": "Velocidade da envasadora",
+      "title": "Envasadora: velocidade × SP",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "timescale"
@@ -522,8 +829,9 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 17
+        "y": 30
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -534,7 +842,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND (asset, tag) IN (('Envasadora_1','Velocidade'))\nGROUP BY 1, 2\nORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Envasadora_1' AND tag IN ('Velocidade', 'Velocidade_SP')\nGROUP BY 1, 2\nORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -550,169 +858,41 @@
             "mode": "palette-classic"
           }
         },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      }
-    },
-    {
-      "id": 11,
-      "type": "timeseries",
-      "title": "Pasteurização",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "timescale"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 17
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "timescale"
-          },
-          "editorMode": "code",
-          "rawQuery": true,
-          "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND (asset, tag) IN (('Pasteurizador_1','Temperatura'))\nGROUP BY 1, 2\nORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 8,
-            "showPoints": "never",
-            "spanNulls": true
-          },
-          "color": {
-            "mode": "palette-classic"
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
           }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      }
-    },
-    {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Cadeia de frio: Freezer e túnel",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "timescale"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 17
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "timescale"
-          },
-          "editorMode": "code",
-          "rawQuery": true,
-          "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND (asset, tag) IN (('Freezer_1','Temperatura_Saida'),('Tunel_Endurecimento_1','Temperatura'))\nGROUP BY 1, 2\nORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 8,
-            "showPoints": "never",
-            "spanNulls": true
-          },
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      }
-    },
-    {
-      "id": 13,
-      "type": "timeseries",
-      "title": "Overrun do freezer",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "timescale"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 25
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "timescale"
-          },
-          "editorMode": "code",
-          "rawQuery": true,
-          "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND (asset, tag) IN (('Freezer_1','Overrun'))\nGROUP BY 1, 2\nORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 8,
-            "showPoints": "never",
-            "spanNulls": true
-          },
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
+        ]
       },
       "options": {
         "legend": {
@@ -729,7 +909,7 @@
     {
       "id": 14,
       "type": "timeseries",
-      "title": "Peso médio dos potes",
+      "title": "Pasteurizador: temperatura × SP",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "timescale"
@@ -738,8 +918,9 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 25
+        "y": 30
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -750,12 +931,12 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND (asset, tag) IN (('Envasadora_1','Peso_Medio'))\nGROUP BY 1, 2\nORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Pasteurizador_1' AND tag IN ('Temperatura', 'Temperatura_SP')\nGROUP BY 1, 2\nORDER BY 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "massg",
+          "unit": "celsius",
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 8,
@@ -766,7 +947,41 @@
             "mode": "palette-classic"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -783,7 +998,7 @@
     {
       "id": 15,
       "type": "timeseries",
-      "title": "Robô: torque J1",
+      "title": "Freezer: temperatura de saída × SP",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "timescale"
@@ -792,8 +1007,9 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 25
+        "y": 30
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -804,12 +1020,12 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND (asset, tag) IN (('Robo_1','Torque_J1'))\nGROUP BY 1, 2\nORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Freezer_1' AND tag IN ('Temperatura_Saida', 'Temperatura_Saida_SP')\nGROUP BY 1, 2\nORDER BY 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
+          "unit": "celsius",
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 8,
@@ -820,7 +1036,41 @@
             "mode": "palette-classic"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -836,6 +1086,368 @@
     },
     {
       "id": 16,
+      "type": "timeseries",
+      "title": "Freezer: overrun × SP",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 38
+      },
+      "interval": "5s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Freezer_1' AND tag IN ('Overrun', 'Overrun_SP')\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Envasadora: peso médio × SP",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 38
+      },
+      "interval": "5s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Envasadora_1' AND tag IN ('Peso_Medio', 'Peso_Medio_SP')\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "massg",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Túnel: temperatura × SP",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 38
+      },
+      "interval": "5s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), tag AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Tunel_Endurecimento_1' AND tag IN ('Temperatura', 'Temperatura_SP')\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "table",
+      "title": "Desvio em relação ao setpoint (agora)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 46
+      },
+      "interval": "5s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH ult AS (\n  SELECT DISTINCT ON (asset, tag) time, asset, tag, value_num, value_text, quality\n  FROM uns_history\n  WHERE source = '$source' AND asset <> 'KPI' AND time > now() - interval '10 minutes'\n  ORDER BY asset, tag, time DESC\n)\nSELECT pv.asset AS \"Equipamento\", pv.tag AS \"Variável\",\n       round(pv.value_num::numeric, 2) AS \"PV\",\n       round(sp.value_num::numeric, 2) AS \"SP\",\n       round((pv.value_num - sp.value_num)::numeric, 2) AS \"Desvio\",\n       round((100 * (pv.value_num - sp.value_num) / NULLIF(abs(sp.value_num), 0))::numeric, 1) AS \"Desvio %\"\nFROM ult pv\nJOIN ult sp ON sp.asset = pv.asset AND sp.tag = pv.tag || '_SP'\nORDER BY CASE pv.asset WHEN 'Pasteurizador_1' THEN 0 WHEN 'Freezer_1' THEN 1 WHEN 'Envasadora_1' THEN 2 WHEN 'Tunel_Endurecimento_1' THEN 3 WHEN 'Embaladora_1' THEN 4 WHEN 'Robo_1' THEN 5 ELSE 99 END, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Desvio %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": -5
+                    },
+                    {
+                      "color": "green",
+                      "value": -2
+                    },
+                    {
+                      "color": "orange",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 20,
       "type": "row",
       "title": "Node-RED × HighByte",
       "collapsed": false,
@@ -843,12 +1455,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 53
       },
       "panels": []
     },
     {
-      "id": 17,
+      "id": 21,
       "type": "timeseries",
       "title": "Velocidade da envasadora por ferramenta",
       "datasource": {
@@ -859,8 +1471,9 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 34
+        "y": 54
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -887,7 +1500,41 @@
             "mode": "palette-classic"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -902,7 +1549,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 22,
       "type": "timeseries",
       "title": "Latência média OPC UA → historiador",
       "datasource": {
@@ -913,8 +1560,9 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 34
+        "y": 54
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -941,7 +1589,41 @@
             "mode": "palette-classic"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*_SP$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Setpoint"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -956,7 +1638,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 23,
       "type": "timeseries",
       "title": "Registros por minuto",
       "datasource": {
@@ -967,8 +1649,9 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 34
+        "y": 54
       },
+      "interval": "5s",
       "targets": [
         {
           "refId": "A",
@@ -1010,7 +1693,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 24,
       "type": "table",
       "title": "Últimos valores no UNS",
       "datasource": {
@@ -1021,7 +1704,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 42
+        "y": 62
       },
       "targets": [
         {
