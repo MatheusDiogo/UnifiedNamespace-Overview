@@ -9,7 +9,7 @@ ficam lado a lado no UNS Explorer e no Grafana.
 
 ## 0. Primeiro acesso e licença
 
-1. Abra `https://<domínio-do-highbyte>` (ou a aba **HighByte** da página do simulador → “abrir em nova aba”).
+1. Abra `https://<domínio-do-highbyte>` numa aba do navegador.
 2. Crie o usuário administrador no primeiro acesso.
 3. Aplique a licença trial (obtida em <https://www.highbyte.com/download-software>) em **Settings → License**.
    Ela fica salva no volume `/usr/local/highbyte/appData` e sobrevive a redeploys.

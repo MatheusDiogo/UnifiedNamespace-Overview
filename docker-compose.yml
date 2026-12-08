@@ -16,7 +16,6 @@ services:
       OPCUA_HOSTNAME: simulator
       NODERED_URL: http://localhost:1880
       GRAFANA_URL: http://localhost:3000
-      HIGHBYTE_URL: http://localhost:45245
     depends_on: [mosquitto]
 
   timescaledb:

@@ -29,7 +29,9 @@ if (!PASS) {
 }
 
 module.exports = {
+  // O Railway injeta PORT (normalmente 8080): o domínio público precisa apontar para essa porta.
   uiPort: process.env.PORT || 1880,
+  uiHost: "::", // todas as interfaces (IPv4 e IPv6), necessário atrás do proxy do Railway
   flowFile: "flows.json",
   flowFilePretty: true,
   credentialSecret: process.env.NODE_RED_CREDENTIAL_SECRET || "uns-demo-credential-secret",

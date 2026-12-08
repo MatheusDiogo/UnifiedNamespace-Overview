@@ -31,7 +31,7 @@ Tudo roda no Railway.
 
 | Pasta | O que é |
 |---|---|
-| [`simulator/`](simulator/) | Página web + simulação + servidor OPC UA + visualizador do UNS. Node-RED, Grafana e HighByte aparecem embutidos em abas. |
+| [`simulator/`](simulator/) | Página web + simulação + servidor OPC UA + visualizador do UNS. Node-RED e Grafana aparecem embutidos em abas. |
 | [`mosquitto/`](mosquitto/) | Broker MQTT: o UNS. |
 | [`nodered/`](nodered/) | ETL OPC UA → UNS (com OEE) e historiador UNS → TimescaleDB. Os flows vêm prontos. |
 | [`timescaledb/`](timescaledb/) | Banco do histórico (`uns_history`, retenção de 7 dias). |
@@ -88,6 +88,6 @@ cd simulator && npm install && npm start   # http://localhost:8080, OPC UA em :4
 | `OPCUA_HOSTNAME` | `RAILWAY_PRIVATE_DOMAIN` | Hostname anunciado no endpoint OPC UA |
 | `MQTT_URL` | `mqtt://localhost:1883` | Broker do UNS (para o UNS Explorer) |
 | `UNS_SUBSCRIPTIONS` | `nodered/#,highbyte/#` | O que o UNS Explorer assina |
-| `NODERED_URL` / `GRAFANA_URL` / `HIGHBYTE_URL` | – | URLs embutidas nas abas |
+| `NODERED_URL` / `GRAFANA_URL` | – | URLs embutidas nas abas |
 | `CONTROL_PASSWORD` | – | Exige senha para alterar a simulação |
 | `SIM_AUTOSTART` | `true` | Liga a linha ao iniciar |

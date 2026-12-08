@@ -23,7 +23,6 @@ const withHttps = (u) => (u && !/^https?:\/\//.test(u) ? `https://${u}` : u);
 const LINKS = {
   nodered: withHttps(env("NODERED_URL", "")),
   grafana: withHttps(env("GRAFANA_URL", "")),
-  highbyte: withHttps(env("HIGHBYTE_URL", "")),
   grafanaDashboard: env("GRAFANA_DASHBOARD_PATH", "/d/uns-linha-1/linha-1?orgId=1&kiosk&refresh=5s"),
 };
 

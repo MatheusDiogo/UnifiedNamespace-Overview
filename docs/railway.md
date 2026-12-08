@@ -39,7 +39,6 @@ Nenhuma variável.
 MQTT_URL=mqtt://${{mosquitto.RAILWAY_PRIVATE_DOMAIN}}:1883
 NODERED_URL=https://${{nodered.RAILWAY_PUBLIC_DOMAIN}}
 GRAFANA_URL=https://${{grafana.RAILWAY_PUBLIC_DOMAIN}}
-HIGHBYTE_URL=https://${{highbyte.RAILWAY_PUBLIC_DOMAIN}}
 # Senha para alterar a simulação. Sem ela, qualquer pessoa com o link pode mexer na linha.
 CONTROL_PASSWORD=troque-esta-senha
 ```
@@ -54,6 +53,8 @@ POSTGRES_PASSWORD=${{secret(32)}}
 
 ### `nodered`
 ```env
+# O Railway injeta PORT=8080; fixamos 1880 para bater com a porta do domínio público
+PORT=1880
 NODE_RED_USERNAME=admin
 NODE_RED_PASSWORD=troque-esta-senha
 NODE_RED_CREDENTIAL_SECRET=${{secret(32)}}
@@ -97,8 +98,9 @@ deixe pelo menos 2 GB de memória. A configuração do HighByte é feita pela UI
   Confirme `OPCUA_ENDPOINT` e se o `simulator` está no ar.
 - **Grafana vazio.** Na aba Node-RED, flow *2 · UNS → Historiador*, o nó `CREATE uns_history` deve mostrar
   um contador; se o debug `erro SQL` mostrar algo, confira `PG*` e a senha do `timescaledb`.
-- **HighByte não aparece no iframe.** Alguns produtos bloqueiam a exibição dentro de outra página.
-  Use o botão “abrir em nova aba”.
+- **502 / “Application failed to respond”.** A porta do domínio (Settings → Networking) precisa ser a
+  mesma em que o serviço escuta. Confira no log: o Node-RED mostra `Server now running at http://…:PORTA/`.
+  Sem `PORT=1880` nas variáveis, o Railway injeta `PORT=8080` e o Node-RED sobe na 8080.
 - **Rede privada.** Os serviços se falam por `*.railway.internal` (IPv6). Todos os servidores deste
   repositório escutam em todas as interfaces. Nada além da página, do Node-RED, do Grafana e do HighByte
   fica exposto na internet.

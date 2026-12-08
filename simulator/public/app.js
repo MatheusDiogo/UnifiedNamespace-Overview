@@ -73,7 +73,6 @@ function buildEmbed(panel) {
   const kind = panel.dataset.embed;
   const meta = {
     nodered: { title: "Node-RED: ETL OPC UA → UNS", env: "NODERED_URL", path: "" },
-    highbyte: { title: "HighByte Intelligence Hub", env: "HIGHBYTE_URL", path: "", note: "Se a tela ficar em branco, o HighByte está bloqueando a exibição em iframe: use “abrir em nova aba”." },
     grafana: { title: "Grafana: histórico do UNS (TimescaleDB)", env: "GRAFANA_URL", path: CONFIG.links.grafanaDashboard || "" },
   }[kind];
   const base = CONFIG.links[kind];

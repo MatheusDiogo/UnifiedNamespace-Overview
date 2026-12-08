@@ -20,9 +20,7 @@
       <button data-tab="sim" class="active">Simulação</button>
       <button data-tab="uns">UNS Explorer</button>
       <button data-tab="nodered">Node-RED</button>
-      <button data-tab="highbyte">HighByte</button>
       <button data-tab="grafana">Grafana</button>
-      <button data-tab="arch">Arquitetura</button>
     </nav>
     <div class="pills">
       <span class="pill" id="pillWs" title="Conexão da página com o simulador">WS</span>
@@ -118,40 +116,7 @@
 
     <!-- ================= EMBEDS ================= -->
     <section class="tab-panel embed" id="tab-nodered" data-embed="nodered"></section>
-    <section class="tab-panel embed" id="tab-highbyte" data-embed="highbyte"></section>
     <section class="tab-panel embed" id="tab-grafana" data-embed="grafana"></section>
-
-    <!-- ================= ARQUITETURA ================= -->
-    <section class="tab-panel" id="tab-arch">
-      <div class="card arch">
-        <h3>Do chão de fábrica ao UNS</h3>
-        <div class="arch-flow">
-          <div class="arch-col">
-            <div class="arch-box src">🏭 <b>Simulador LINHA_1</b><span>Esta página: processo de sorvete com 6 equipamentos</span></div>
-            <div class="arch-arrow">▼</div>
-            <div class="arch-box opc">🔌 <b>Servidor OPC UA</b><span class="mono">opc.tcp://simulator:4840</span><span>Tags "de CLP": <span class="mono">ENV01.VEL_ATUAL</span>, <span class="mono">FRZ01.TT_SAIDA</span>…</span></div>
-          </div>
-          <div class="arch-split">
-            <div class="arch-box etl nr">🔴 <b>Node-RED</b><span>Flow: assina OPC UA → mapeia CLP → UNS → contextualiza (unidade, qualidade, estado) → calcula OEE</span><span class="mono">nodered/unilever/…</span></div>
-            <div class="arch-box etl hb">🟦 <b>HighByte Intelligence Hub</b><span>Connection OPC UA → Model → Instances → Pipeline</span><span class="mono">highbyte/unilever/…</span></div>
-          </div>
-          <div class="arch-col">
-            <div class="arch-box broker">📡 <b>Mosquitto (UNS)</b><span class="mono">…/PE/ICE/LINHA_1/Envasadora_1/Velocidade</span><span>Fonte única da verdade, orientada a eventos</span></div>
-            <div class="arch-arrow">▼</div>
-            <div class="arch-consumers">
-              <div class="arch-box cons">🗄️ <b>TimescaleDB</b><span>Histórico de tudo que passa pelo UNS</span></div>
-              <div class="arch-box cons">📊 <b>Grafana</b><span>Dashboards da linha</span></div>
-              <div class="arch-box cons">🧭 <b>UNS Explorer</b><span>Aba desta página</span></div>
-            </div>
-          </div>
-        </div>
-        <div class="arch-notes">
-          <div><h4>Por que UNS?</h4><p>Cada sistema publica o que sabe num único lugar, com a hierarquia ISA-95 (<span class="mono">empresa/site/área/linha/equipamento</span>). Os consumidores (MES, ERP, BI, IA) assinam o que precisam, sem integração ponto a ponto.</p></div>
-          <div><h4>Papel do ETL</h4><p>O CLP fala <span class="mono">ENV01.CNT_OK = 1532</span>. O UNS fala <span class="mono">…/LINHA_1/Envasadora_1/Contador_Produzido = {"value":1532,"unit":"potes","quality":"GOOD"}</span>. Quem traduz um no outro é o Node-RED ou o HighByte.</p></div>
-          <div><h4>Comparação</h4><p>As duas ferramentas leem o mesmo servidor OPC UA e publicam em raízes diferentes do broker (<span class="mono">nodered/</span> e <span class="mono">highbyte/</span>). Compare payloads no UNS Explorer e latência no Grafana.</p></div>
-        </div>
-      </div>
-    </section>
   </main>
 
   <div class="toast" id="toast"></div>
