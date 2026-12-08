@@ -23,7 +23,7 @@
     ]
   },
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "templating": {
     "list": [
       {
@@ -96,7 +96,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "WITH ult AS (\n  SELECT DISTINCT ON (asset, tag) time, asset, tag, value_num, value_text, quality\n  FROM uns_history\n  WHERE source = '$source' AND asset <> 'KPI' AND time > now() - interval '10 minutes'\n  ORDER BY asset, tag, time DESC\n)\nSELECT CASE asset WHEN 'Pasteurizador_1' THEN 'Pasteurizador' WHEN 'Freezer_1' THEN 'Freezer' WHEN 'Envasadora_1' THEN 'Envasadora' WHEN 'Tunel_Endurecimento_1' THEN 'Túnel' WHEN 'Embaladora_1' THEN 'Embaladora' WHEN 'Robo_1' THEN 'Robô' ELSE asset END AS \"Equipamento\",\n       COALESCE(value_text, value_num::int::text) AS \"Estado\"\nFROM ult\nWHERE tag = 'Estado'\nORDER BY CASE asset WHEN 'Pasteurizador_1' THEN 0 WHEN 'Freezer_1' THEN 1 WHEN 'Envasadora_1' THEN 2 WHEN 'Tunel_Endurecimento_1' THEN 3 WHEN 'Embaladora_1' THEN 4 WHEN 'Robo_1' THEN 5 ELSE 99 END"
+          "rawSql": "WITH ult AS (\n  SELECT DISTINCT ON (asset, tag) time, asset, tag, value_num, value_text, quality\n  FROM uns_history\n  WHERE source = '$source' AND asset <> 'LINHA_1' AND time > now() - interval '10 minutes'\n  ORDER BY asset, tag, time DESC\n)\nSELECT CASE asset WHEN 'Pasteurizador_1' THEN 'Pasteurizador' WHEN 'Freezer_1' THEN 'Freezer' WHEN 'Envasadora_1' THEN 'Envasadora' WHEN 'Tunel_Endurecimento_1' THEN 'Túnel' WHEN 'Embaladora_1' THEN 'Embaladora' WHEN 'Robo_1' THEN 'Robô' ELSE asset END AS \"Equipamento\",\n       COALESCE(value_text, value_num::int::text) AS \"Estado\"\nFROM ult\nWHERE tag = 'Estado'\nORDER BY CASE asset WHEN 'Pasteurizador_1' THEN 0 WHEN 'Freezer_1' THEN 1 WHEN 'Envasadora_1' THEN 2 WHEN 'Tunel_Endurecimento_1' THEN 3 WHEN 'Embaladora_1' THEN 4 WHEN 'Robo_1' THEN 5 ELSE 99 END"
         }
       ],
       "fieldConfig": {
@@ -196,7 +196,7 @@
         "y": 5
       },
       "interval": "5s",
-      "description": "KPI/Estado_Linha (calculado no Node-RED)",
+      "description": "Campo Estado do tópico …/LINHA_1 (calculado no Node-RED)",
       "targets": [
         {
           "refId": "A",
@@ -207,7 +207,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT time, value_num AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'KPI' AND tag = 'Estado_Linha' AND value_num IS NOT NULL\nORDER BY time DESC\nLIMIT 1"
+          "rawSql": "SELECT time, value_num AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'LINHA_1' AND tag = 'Estado' AND value_num IS NOT NULL\nORDER BY time DESC\nLIMIT 1"
         }
       ],
       "fieldConfig": {
@@ -316,7 +316,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(value_num) AS \"Potes/min\"\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'KPI' AND tag = 'Potes_Min'\nGROUP BY 1\nORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), avg(value_num) AS \"Potes/min\"\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'LINHA_1' AND tag = 'Potes_Min'\nGROUP BY 1\nORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -344,7 +344,7 @@
         "justifyMode": "center",
         "orientation": "auto"
       },
-      "description": "KPI/Potes_Min (calculado no Node-RED)"
+      "description": "Campo Potes_Min do tópico …/LINHA_1 (calculado no Node-RED)"
     },
     {
       "id": 5,
@@ -361,7 +361,7 @@
         "y": 5
       },
       "interval": "5s",
-      "description": "Alertas/Ativos (calculado no Node-RED)",
+      "description": "Campo Alertas_Ativos do tópico …/LINHA_1 (calculado no Node-RED)",
       "targets": [
         {
           "refId": "A",
@@ -372,7 +372,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT time, value_num AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'Alertas' AND tag = 'Ativos'\nORDER BY time DESC\nLIMIT 1"
+          "rawSql": "SELECT time, value_num AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND asset = 'LINHA_1' AND tag = 'Alertas_Ativos'\nORDER BY time DESC\nLIMIT 1"
         }
       ],
       "fieldConfig": {
@@ -436,7 +436,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT DISTINCT ON (tag) tag, value_num AS value\nFROM uns_history\nWHERE source = '$source' AND asset = 'KPI' AND tag IN ('OEE', 'Disponibilidade', 'Performance', 'Qualidade') AND time > now() - interval '10 minutes'\nORDER BY tag, time DESC"
+          "rawSql": "SELECT DISTINCT ON (tag) tag, value_num AS value\nFROM uns_history\nWHERE source = '$source' AND asset = 'LINHA_1' AND tag IN ('OEE', 'Disponibilidade', 'Performance', 'Qualidade') AND time > now() - interval '10 minutes'\nORDER BY tag, time DESC"
         }
       ],
       "fieldConfig": {
@@ -763,7 +763,7 @@
         "y": 12
       },
       "interval": "5s",
-      "description": "Lista publicada pelo Node-RED em …/LINHA_1/Alertas/Ativos. O Grafana só exibe (e avisa se ela parar de chegar).",
+      "description": "Campo Alertas do tópico …/LINHA_1, publicado pelo Node-RED. O Grafana só exibe (e avisa se ele parar de chegar).",
       "targets": [
         {
           "refId": "A",
@@ -774,7 +774,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "WITH ult AS (\n  SELECT time, payload FROM uns_history\n  WHERE source = '$source' AND asset = 'Alertas' AND tag = 'Ativos' AND time > now() - interval '10 minutes'\n  ORDER BY time DESC\n  LIMIT 1\n),\nlista AS (\n  SELECT e->>'severidade' AS sev, e->>'equipamento' AS equipamento, e->>'alerta' AS alerta,\n         e->>'detalhe' AS detalhe, (e->>'desde')::timestamptz AS desde\n  FROM ult, jsonb_array_elements(ult.payload->'alertas') e\n)\nSELECT CASE sev WHEN 'CRÍTICO' THEN 1 WHEN 'ALERTA' THEN 2 WHEN 'INFO' THEN 3 ELSE 4 END AS prio,\n       sev AS \"Severidade\", equipamento AS \"Equipamento\", alerta AS \"Alerta\", detalhe AS \"Detalhe\", desde AS \"Desde\"\nFROM lista\nUNION ALL\n-- vigia do consumidor: o publicador não consegue avisar que ele mesmo parou\nSELECT 0, 'CRÍTICO', 'ETL', 'Alertas não publicados no UNS há mais de 30 s', 'verifique o Node-RED (flow 1)', NULL\nWHERE NOT EXISTS (SELECT 1 FROM ult WHERE time > now() - interval '30 seconds')\nUNION ALL\nSELECT 9, 'OK', '—', 'Nenhum alerta ativo', '', NULL\nWHERE EXISTS (SELECT 1 FROM ult WHERE time > now() - interval '30 seconds') AND NOT EXISTS (SELECT 1 FROM lista)\nORDER BY prio, \"Equipamento\""
+          "rawSql": "WITH ult AS (\n  SELECT time, payload FROM uns_history\n  WHERE source = '$source' AND asset = 'LINHA_1' AND tag = 'Alertas' AND time > now() - interval '10 minutes'\n  ORDER BY time DESC\n  LIMIT 1\n),\nlista AS (\n  SELECT e->>'severidade' AS sev, e->>'equipamento' AS equipamento, e->>'alerta' AS alerta,\n         e->>'detalhe' AS detalhe, (e->>'desde')::timestamptz AS desde\n  FROM ult, jsonb_array_elements(ult.payload) e\n)\nSELECT CASE sev WHEN 'CRÍTICO' THEN 1 WHEN 'ALERTA' THEN 2 WHEN 'INFO' THEN 3 ELSE 4 END AS prio,\n       sev AS \"Severidade\", equipamento AS \"Equipamento\", alerta AS \"Alerta\", detalhe AS \"Detalhe\", desde AS \"Desde\"\nFROM lista\nUNION ALL\n-- vigia do consumidor: o publicador não consegue avisar que ele mesmo parou\nSELECT 0, 'CRÍTICO', 'ETL', 'JSON da linha não publicado no UNS há mais de 30 s', 'verifique o Node-RED (flow 1)', NULL\nWHERE NOT EXISTS (SELECT 1 FROM ult WHERE time > now() - interval '30 seconds')\nUNION ALL\nSELECT 9, 'OK', '—', 'Nenhum alerta ativo', '', NULL\nWHERE EXISTS (SELECT 1 FROM ult WHERE time > now() - interval '30 seconds') AND NOT EXISTS (SELECT 1 FROM lista)\nORDER BY prio, \"Equipamento\""
         }
       ],
       "fieldConfig": {
@@ -907,7 +907,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval),\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Pasteurizador_1') AS \"Pasteurizador\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Freezer_1') AS \"Freezer\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Envasadora_1') AS \"Envasadora\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Tunel_Endurecimento_1') AS \"Túnel\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Embaladora_1') AS \"Embaladora\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Robo_1') AS \"Robô\"\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND tag = 'Estado'\nGROUP BY 1\nORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval),\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'LINHA_1') AS \"Linha\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Pasteurizador_1') AS \"Pasteurizador\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Freezer_1') AS \"Freezer\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Envasadora_1') AS \"Envasadora\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Tunel_Endurecimento_1') AS \"Túnel\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Embaladora_1') AS \"Embaladora\",\n  last(COALESCE(value_text, value_num::int::text), time) FILTER (WHERE asset = 'Robo_1') AS \"Robô\"\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND tag = 'Estado'\nGROUP BY 1\nORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -1558,7 +1558,7 @@
         "y": 46
       },
       "interval": "5s",
-      "description": "Tópicos …/<Equipamento>/<Tag>_Desvio publicados pelo Node-RED",
+      "description": "Campos <var>, <var>_SP, <var>_Desvio e <var>_Desvio_Pct do JSON de cada equipamento. Desvio vazio = equipamento fora de produção ou leitura ruim.",
       "targets": [
         {
           "refId": "A",
@@ -1569,7 +1569,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT \"Equipamento\", \"Variável\", \"PV\", \"SP\", \"Desvio\", \"Desvio %\", \"Tolerância\", \"Status\"\nFROM (\n  SELECT DISTINCT ON (asset, tag) asset, time,\n         asset AS \"Equipamento\", left(tag, -7) AS \"Variável\",\n         (payload->>'pv')::float8 AS \"PV\", (payload->>'sp')::float8 AS \"SP\", value_num AS \"Desvio\",\n         (payload->>'percentual')::float8 AS \"Desvio %\", (payload->>'tolerancia')::float8 AS \"Tolerância\",\n         payload->>'status' AS \"Status\"\n  FROM uns_history\n  WHERE source = '$source' AND tag LIKE '%\\_Desvio' AND time > now() - interval '2 minutes'\n  ORDER BY asset, tag, time DESC\n) d\nORDER BY CASE asset WHEN 'Pasteurizador_1' THEN 0 WHEN 'Freezer_1' THEN 1 WHEN 'Envasadora_1' THEN 2 WHEN 'Tunel_Endurecimento_1' THEN 3 WHEN 'Embaladora_1' THEN 4 WHEN 'Robo_1' THEN 5 ELSE 99 END, \"Variável\""
+          "rawSql": "WITH ult AS (\n  SELECT DISTINCT ON (asset, tag) asset, tag, value_num\n  FROM uns_history\n  WHERE source = '$source' AND asset <> 'LINHA_1' AND time > now() - interval '2 minutes'\n  ORDER BY asset, tag, time DESC\n)\nSELECT sp.asset AS \"Equipamento\", left(sp.tag, -3) AS \"Variável\",\n       pv.value_num AS \"PV\", sp.value_num AS \"SP\", d.value_num AS \"Desvio\", pct.value_num AS \"Desvio %\"\nFROM ult sp\nJOIN ult pv ON pv.asset = sp.asset AND pv.tag = left(sp.tag, -3)\nLEFT JOIN ult d ON d.asset = sp.asset AND d.tag = left(sp.tag, -3) || '_Desvio'\nLEFT JOIN ult pct ON pct.asset = sp.asset AND pct.tag = left(sp.tag, -3) || '_Desvio_Pct'\nWHERE sp.tag LIKE '%_SP'\nORDER BY CASE sp.asset WHEN 'Pasteurizador_1' THEN 0 WHEN 'Freezer_1' THEN 1 WHEN 'Envasadora_1' THEN 2 WHEN 'Tunel_Endurecimento_1' THEN 3 WHEN 'Embaladora_1' THEN 4 WHEN 'Robo_1' THEN 5 ELSE 99 END, 2"
         }
       ],
       "fieldConfig": {
@@ -1711,7 +1711,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || left(tag, -7) AS metric, avg((payload->>'percentual')::float8) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND tag LIKE '%\\_Desvio'\nGROUP BY 1, 2\nORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval), asset || ' · ' || left(tag, -11) AS metric, avg(value_num) AS value\nFROM uns_history\nWHERE $__timeFilter(time) AND source = '$source' AND tag LIKE '%_Desvio_Pct'\nGROUP BY 1, 2\nORDER BY 1"
         }
       ],
       "fieldConfig": {

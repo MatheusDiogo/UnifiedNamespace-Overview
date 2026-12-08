@@ -88,9 +88,9 @@
     "id": "c1000000000000a1",
     "type": "comment",
     "z": "a1f0c0de00000001",
-    "name": "CLP (OPC UA)  →  mapa de tags  →  contexto ISA-95  →  MQTT",
-    "info": "1. O inject dispara a lista de tags a assinar (a cada 30 s, para se recuperar caso o OPC UA ainda não estivesse no ar).\n2. O nó OPC UA cria um monitored item por tag e emite a cada mudança.\n3. A função de contexto monta o tópico ISA-95 e um payload JSON com valor, unidade, qualidade e timestamp.\n4. Publica retido no broker.",
-    "x": 330,
+    "name": "CLP (OPC UA)  →  mapa de tags  →  contexto ISA-95  →  modelo por equipamento  →  MQTT",
+    "info": "1. O inject dispara a lista de tags a assinar (a cada 30 s, para se recuperar caso o OPC UA ainda não estivesse no ar).\n2. O nó OPC UA cria um monitored item por tag e emite a cada mudança.\n3. A contextualização dá nome, unidade, qualidade e estado a cada variável.\n4. O Modelo UNS monta um JSON por equipamento e um para a linha (KPIs e alertas) e publica retido no broker.",
+    "x": 400,
     "y": 40,
     "wires": []
   },
@@ -171,11 +171,28 @@
     ]
   },
   {
+    "id": "c1000000000000b9",
+    "type": "debug",
+    "z": "a1f0c0de00000001",
+    "name": "status OPC UA",
+    "active": true,
+    "tosidebar": false,
+    "console": false,
+    "tostatus": true,
+    "complete": "status",
+    "targetType": "msg",
+    "statusVal": "status",
+    "statusType": "msg",
+    "x": 760,
+    "y": 180,
+    "wires": []
+  },
+  {
     "id": "c1000000000000b4",
     "type": "function",
     "z": "a1f0c0de00000001",
     "name": "Contextualizar (ISA-95)",
-    "func": "// ============================================================\n// CONTEXTUALIZAÇÃO (ISA-95)\n// Tag de CLP + valor cru  ->  tópico hierárquico + payload com contexto\n// ============================================================\nconst ESTADOS = { 0: \"PARADO\", 1: \"PRODUZINDO\", 2: \"FALHA\", 3: \"SETUP\", 4: \"AGUARDANDO\" };\n\nconst ROOT = [env.get(\"UNS_PREFIX\"), env.get(\"UNS_BASE\"), env.get(\"UNS_LINE\")]\n  .filter(Boolean).join(\"/\");\n\nconst u = msg.uns;\nif (!u) return null;\n\n// Qualidade OPC UA: os 2 bits mais altos do StatusCode (00 Good, 01 Uncertain, 10 Bad)\nconst code = msg.statusCode && typeof msg.statusCode.value === \"number\" ? msg.statusCode.value : 0;\nconst sev = code >>> 30;\nconst quality = sev === 0 ? \"GOOD\" : sev === 1 ? \"UNCERTAIN\" : \"BAD\";\n\nlet value = msg.payload;\nif (typeof value === \"number\" && !Number.isInteger(value)) value = Math.round(value * 1000) / 1000;\n\nconst payload = {\n  value,\n  unit: u.unit || undefined,\n  quality,\n  timestamp: new Date(msg.sourceTimestamp || Date.now()).toISOString(),\n  source: { protocol: \"OPC UA\", nodeId: msg.topic },\n};\nif (u.tag === \"Estado\") payload.text = ESTADOS[value] || \"DESCONHECIDO\";\n\nconst out = { topic: ROOT + \"/\" + u.asset + \"/\" + u.tag, payload, retain: true, qos: 1, uns: u };\n\n// guarda o último valor de cada tópico para o heartbeat\nconst ultimos = flow.get(\"ultimos\") || {};\nultimos[out.topic] = { payload, uns: u };\nflow.set(\"ultimos\", ultimos);\n\nreturn out;\n",
+    "func": "// ============================================================\n// CONTEXTUALIZAÇÃO (ISA-95)\n// Tag de CLP + valor cru  ->  variável do equipamento com unidade, qualidade e estado\n// (quem monta e publica o JSON de cada equipamento é o nó \"Modelo UNS\")\n// ============================================================\nconst ESTADOS = { 0: \"PARADO\", 1: \"PRODUZINDO\", 2: \"FALHA\", 3: \"SETUP\", 4: \"AGUARDANDO\" };\n\nconst u = msg.uns;\nif (!u) return null;\n\n// Qualidade OPC UA: os 2 bits mais altos do StatusCode (00 Good, 01 Uncertain, 10 Bad)\nconst code = msg.statusCode && typeof msg.statusCode.value === \"number\" ? msg.statusCode.value : 0;\nconst sev = code >>> 30;\nconst quality = sev === 0 ? \"GOOD\" : sev === 1 ? \"UNCERTAIN\" : \"BAD\";\n\nlet value = msg.payload;\nif (typeof value === \"number\" && !Number.isInteger(value)) value = Math.round(value * 1000) / 1000;\n\nconst payload = {\n  value,\n  unit: u.unit || undefined,\n  quality,\n  timestamp: new Date(msg.sourceTimestamp || Date.now()).toISOString(),\n  nodeId: msg.topic,\n};\nif (u.tag === \"Estado\") payload.text = ESTADOS[value] || \"DESCONHECIDO\";\n\nreturn { topic: u.asset + \"/\" + u.tag, payload, uns: u };\n",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -186,10 +203,81 @@
     "y": 120,
     "wires": [
       [
-        "c1000000000000b5",
-        "c1000000000000b7",
+        "c1000000000000f1",
         "c1000000000000b8",
+        "c1000000000000b7"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000b7",
+    "type": "debug",
+    "z": "a1f0c0de00000001",
+    "name": "variável contextualizada",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1000,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "c1000000000000c0",
+    "type": "comment",
+    "z": "a1f0c0de00000001",
+    "name": "Um JSON por equipamento e um JSON da linha (KPIs, desvios e alertas), calculados no Node-RED",
+    "info": "",
+    "x": 400,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "c1000000000000d1",
+    "type": "inject",
+    "z": "a1f0c0de00000001",
+    "name": "a cada 1 s",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "8",
+    "topic": "tick",
+    "x": 140,
+    "y": 320,
+    "wires": [
+      [
         "c1000000000000f1"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000f1",
+    "type": "function",
+    "z": "a1f0c0de00000001",
+    "name": "Modelo UNS (ativos + linha)",
+    "func": "// ============================================================\n// MODELO UNS: um tópico por equipamento e um tópico para a linha\n//\n//  …/LINHA_1/<Equipamento>\n//     { Estado, Estado_Texto, <variáveis>, <var>_SP, <var>_Desvio, <var>_Desvio_Pct,\n//       _qualidade, _unidades, _timestamp }\n//  …/LINHA_1\n//     { Estado, Estado_Texto, Potes_Min, OEE, Disponibilidade, Performance, Qualidade,\n//       Alertas_Ativos, Alertas_Criticos, Alertas[], _unidades, _timestamp }\n//\n// Publica um tópico quando o conteúdo muda, ou a cada 10 s (heartbeat).\n// ============================================================\nconst ESTADOS = { 0: \"PARADO\", 1: \"PRODUZINDO\", 2: \"FALHA\", 3: \"SETUP\", 4: \"AGUARDANDO\" };\n\n// tolerância de cada variável em relação ao setpoint (mesma unidade da variável)\nconst TOLERANCIA = {\n  \"Pasteurizador_1/Temperatura\": 1.5,\n  \"Freezer_1/Temperatura_Saida\": 0.5,\n  \"Freezer_1/Overrun\": 5,\n  \"Envasadora_1/Velocidade\": 5,\n  \"Envasadora_1/Peso_Medio\": 15,\n  \"Tunel_Endurecimento_1/Temperatura\": 2,\n};\nconst NIVEL_FILME_MIN = 10; // %\nconst HEARTBEAT_MS = 10000;\n\nconst st = context.get(\"st\") || { ativos: {}, desde: {}, publicado: {} };\n\n// variáveis contextualizadas: guarda a última de cada equipamento\nif (msg.topic !== \"tick\") {\n  const u = msg.uns;\n  if (!u) return null;\n  (st.ativos[u.asset] = st.ativos[u.asset] || {})[u.tag] = msg.payload;\n  context.set(\"st\", st);\n  return null;\n}\n\nconst ROOT = [env.get(\"UNS_PREFIX\"), env.get(\"UNS_BASE\"), env.get(\"UNS_LINE\")].filter(Boolean).join(\"/\");\nconst now = Date.now();\nconst ts = new Date(now).toISOString();\nconst r = (v, d) => (v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d));\nconst out = [];\nfunction publicar(topic, obj) {\n  const corpo = JSON.stringify(obj);\n  const ult = st.publicado[topic];\n  if (ult && ult.corpo === corpo && now - ult.em < HEARTBEAT_MS) return;\n  st.publicado[topic] = { corpo, em: now };\n  out.push({ topic, payload: Object.assign({}, obj, { _timestamp: ts }), retain: true, qos: 1 });\n}\n\nconst alertas = [];\nconst estados = {};\n\n// ---- um JSON por equipamento\nfor (const [asset, tags] of Object.entries(st.ativos)) {\n  const obj = {};\n  const unidades = {};\n  const ruins = [];\n  const est = tags.Estado;\n  if (est) {\n    obj.Estado = est.value;\n    obj.Estado_Texto = ESTADOS[est.value] || \"DESCONHECIDO\";\n    estados[asset] = est.value;\n    if (est.quality !== \"GOOD\") ruins.push(\"Estado\");\n  }\n  for (const [tag, p] of Object.entries(tags)) {\n    if (tag === \"Estado\" || tag.endsWith(\"_SP\")) continue;\n    obj[tag] = p.value;\n    if (p.unit) unidades[tag] = p.unit;\n    if (p.quality !== \"GOOD\") ruins.push(tag);\n\n    // setpoint e desvio logo depois da variável\n    const sp = tags[tag + \"_SP\"];\n    if (!sp) continue;\n    obj[tag + \"_SP\"] = sp.value;\n    if (p.unit) { unidades[tag + \"_SP\"] = p.unit; unidades[tag + \"_Desvio\"] = p.unit; }\n    unidades[tag + \"_Desvio_Pct\"] = \"%\";\n    if (sp.quality !== \"GOOD\") ruins.push(tag + \"_SP\");\n    // desvio só faz sentido com o equipamento produzindo e com leituras boas\n    const valido = estados[asset] === 1 && p.quality === \"GOOD\" && sp.quality === \"GOOD\";\n    const desvio = valido ? p.value - sp.value : null;\n    obj[tag + \"_Desvio\"] = r(desvio, 3);\n    obj[tag + \"_Desvio_Pct\"] = desvio === null || sp.value === 0 ? null : r((100 * desvio) / Math.abs(sp.value), 2);\n    const tol = TOLERANCIA[asset + \"/\" + tag];\n    if (desvio !== null && tol !== undefined && Math.abs(desvio) > tol) {\n      alertas.push({\n        severidade: Math.abs(desvio) > 2 * tol ? \"CRÍTICO\" : \"ALERTA\",\n        equipamento: asset,\n        alerta: tag + \" fora do setpoint\",\n        detalhe: \"PV \" + r(p.value, 2) + \" · SP \" + r(sp.value, 2) + \" · tolerância ±\" + tol,\n      });\n    }\n  }\n  obj._qualidade = ruins.length ? \"BAD\" : \"GOOD\";\n  if (ruins.length) obj._tags_ruins = ruins;\n  obj._unidades = unidades;\n  for (const t of ruins) {\n    alertas.push({ severidade: \"CRÍTICO\", equipamento: asset, alerta: t + \" com qualidade ruim\", detalhe: \"falha de sensor ou de comunicação\" });\n  }\n  publicar(ROOT + \"/\" + asset, obj);\n}\n\n// ---- alertas de estado e de consumíveis\nfor (const [asset, c] of Object.entries(estados)) {\n  if (c === 1) continue;\n  alertas.push({\n    severidade: c === 2 ? \"CRÍTICO\" : c === 3 ? \"INFO\" : \"ALERTA\",\n    equipamento: asset,\n    alerta: \"Equipamento em \" + (ESTADOS[c] || c),\n    detalhe: c === 4 ? \"bloqueado por outro equipamento da linha\" : \"\",\n  });\n}\nconst filme = st.ativos.Embaladora_1 && st.ativos.Embaladora_1.Nivel_Filme;\nif (filme && filme.value < NIVEL_FILME_MIN) {\n  alertas.push({ severidade: \"ALERTA\", equipamento: \"Embaladora_1\", alerta: \"Bobina de filme acabando\", detalhe: \"nível \" + r(filme.value, 1) + \" %\" });\n}\n\n// \"desde\": quando cada alerta apareceu\nconst desde = {};\nfor (const a of alertas) {\n  const key = a.equipamento + \"|\" + a.alerta;\n  a.desde = st.desde[key] || ts;\n  desde[key] = a.desde;\n}\nst.desde = desde;\nconst ORDEM = { \"CRÍTICO\": 0, \"ALERTA\": 1, \"INFO\": 2 };\nalertas.sort((x, y) => ORDEM[x.severidade] - ORDEM[y.severidade] || x.equipamento.localeCompare(y.equipamento));\n\n// ---- JSON da linha\nconst linha = {};\nconst codigos = Object.values(estados);\nif (codigos.length) {\n  const c = codigos.includes(2) ? 2 : codigos.includes(3) ? 3 : codigos.every((x) => x === 1) ? 1 : codigos.every((x) => x === 0) ? 0 : 4;\n  linha.Estado = c;\n  linha.Estado_Texto = ESTADOS[c];\n}\nconst vel = st.ativos.Envasadora_1 && st.ativos.Envasadora_1.Velocidade;\nif (vel) linha.Potes_Min = r(vel.value, 1);\nObject.assign(linha, flow.get(\"oee\") || {});\nconst criticos = alertas.filter((a) => a.severidade === \"CRÍTICO\").length;\nlinha.Alertas_Ativos = alertas.length;\nlinha.Alertas_Criticos = criticos;\nlinha.Alertas = alertas;\nlinha._unidades = { Potes_Min: \"potes/min\", OEE: \"%\", Disponibilidade: \"%\", Performance: \"%\", Qualidade: \"%\" };\npublicar(ROOT, linha);\n\ncontext.set(\"st\", st);\nnode.status({ fill: criticos ? \"red\" : alertas.length ? \"yellow\" : \"green\", shape: \"dot\", text: Object.keys(estados).length + \" ativos · \" + alertas.length + \" alerta(s)\" });\nreturn [out];\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 760,
+    "y": 320,
+    "wires": [
+      [
+        "c1000000000000b5",
+        "c1000000000000e9"
       ]
     ]
   },
@@ -208,14 +296,14 @@
     "expiry": "",
     "broker": "b0b0c0de00000001",
     "x": 1010,
-    "y": 120,
+    "y": 320,
     "wires": []
   },
   {
-    "id": "c1000000000000b7",
+    "id": "c1000000000000e9",
     "type": "debug",
     "z": "a1f0c0de00000001",
-    "name": "payload UNS",
+    "name": "JSON publicado",
     "active": false,
     "tosidebar": true,
     "console": false,
@@ -225,73 +313,7 @@
     "statusVal": "",
     "statusType": "auto",
     "x": 1030,
-    "y": 170,
-    "wires": []
-  },
-  {
-    "id": "c1000000000000b9",
-    "type": "debug",
-    "z": "a1f0c0de00000001",
-    "name": "status OPC UA",
-    "active": true,
-    "tosidebar": false,
-    "console": false,
-    "tostatus": true,
-    "complete": "status",
-    "targetType": "msg",
-    "statusVal": "status",
-    "statusType": "msg",
-    "x": 760,
-    "y": 180,
-    "wires": []
-  },
-  {
-    "id": "c1000000000000e1",
-    "type": "inject",
-    "z": "a1f0c0de00000001",
-    "name": "a cada 10 s",
-    "props": [],
-    "repeat": "10",
-    "crontab": "",
-    "once": false,
-    "onceDelay": "",
-    "topic": "",
-    "x": 140,
-    "y": 220,
-    "wires": [
-      [
-        "c1000000000000e2"
-      ]
-    ]
-  },
-  {
-    "id": "c1000000000000e2",
-    "type": "function",
-    "z": "a1f0c0de00000001",
-    "name": "Heartbeat (republica últimos)",
-    "func": "// ============================================================\n// HEARTBEAT\n// OPC UA só notifica quando o valor muda. Republicar o último valor de cada\n// tópico periodicamente garante que:\n//  - tags \"paradas\" (Estado, Produto…) continuem aparecendo no histórico;\n//  - o UNS se recupere sozinho se o broker reiniciar.\n// ============================================================\nconst ultimos = flow.get(\"ultimos\") || {};\nconst msgs = Object.entries(ultimos).map(([topic, m]) => ({ topic, payload: m.payload, retain: true, qos: 1 }));\nnode.status({ fill: \"grey\", shape: \"dot\", text: msgs.length + \" tópicos @ \" + new Date().toLocaleTimeString(\"pt-BR\") });\nreturn [msgs];\n",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 370,
-    "y": 220,
-    "wires": [
-      [
-        "c1000000000000b5"
-      ]
-    ]
-  },
-  {
-    "id": "c1000000000000c0",
-    "type": "comment",
-    "z": "a1f0c0de00000001",
-    "name": "Indicadores calculados a partir do UNS e publicados de volta no UNS (KPI, desvios, alertas)",
-    "info": "",
-    "x": 380,
-    "y": 280,
+    "y": 370,
     "wires": []
   },
   {
@@ -311,11 +333,10 @@
     "onceDelay": "10",
     "topic": "tick",
     "x": 140,
-    "y": 340,
+    "y": 420,
     "wires": [
       [
-        "c1000000000000b8",
-        "c1000000000000f1"
+        "c1000000000000b8"
       ]
     ]
   },
@@ -324,7 +345,7 @@
     "type": "function",
     "z": "a1f0c0de00000001",
     "name": "OEE (janela 15 min)",
-    "func": "// ============================================================\n// OEE DA LINHA (janela móvel de 15 min)\n// Disponibilidade = tempo PRODUZINDO / tempo planejado (linha ligada)\n// Performance     = potes produzidos / (taxa ideal * tempo produzindo)\n// Qualidade       = potes bons / potes totais\n// ============================================================\nconst JANELA_S = 15 * 60;\nconst TAXA_IDEAL = Number(env.get(\"OEE_TAXA_IDEAL\") || 150); // potes/min\n\nconst st = context.get(\"st\") || { estado: 0, ok: null, rej: null, okNow: null, rejNow: null, samples: [], last: Date.now() };\n\nif (msg.topic !== \"tick\") {\n  const u = msg.uns;\n  if (!u || u.asset !== \"Envasadora_1\") return null;\n  const v = msg.payload && msg.payload.value;\n  if (u.tag === \"Estado\") st.estado = v;\n  if (u.tag === \"Contador_Produzido\") st.okNow = v;\n  if (u.tag === \"Contador_Rejeitado\") st.rejNow = v;\n  context.set(\"st\", st);\n  return null;\n}\n\nconst now = Date.now();\nconst dt = (now - st.last) / 1000;\nst.last = now;\n\n// diferenças dos contadores (contador zerado => nova base)\nlet dOk = 0, dRej = 0;\nif (st.okNow !== null) { if (st.ok !== null && st.okNow >= st.ok) dOk = st.okNow - st.ok; st.ok = st.okNow; }\nif (st.rejNow !== null) { if (st.rej !== null && st.rejNow >= st.rej) dRej = st.rejNow - st.rej; st.rej = st.rejNow; }\n\nst.samples.push({ dt, planned: st.estado === 0 ? 0 : dt, run: st.estado === 1 ? dt : 0, ok: dOk, rej: dRej });\nlet total = st.samples.reduce((a, s) => a + s.dt, 0);\nwhile (total > JANELA_S && st.samples.length > 1) total -= st.samples.shift().dt;\ncontext.set(\"st\", st);\n\nconst sum = (k) => st.samples.reduce((a, s) => a + s[k], 0);\nconst planned = sum(\"planned\"), run = sum(\"run\"), ok = sum(\"ok\"), rej = sum(\"rej\");\nif (planned < 1) { node.status({ fill: \"grey\", shape: \"ring\", text: \"linha parada\" }); return null; }\n\nconst disp = run / planned;\nconst perf = run > 0 ? Math.min(1, (ok + rej) / ((TAXA_IDEAL / 60) * run)) : 0;\nconst qual = ok + rej > 0 ? ok / (ok + rej) : 1;\nconst oee = disp * perf * qual;\n\nconst ROOT = [env.get(\"UNS_PREFIX\"), env.get(\"UNS_BASE\"), env.get(\"UNS_LINE\")].filter(Boolean).join(\"/\");\nconst ts = new Date(now).toISOString();\nconst mk = (tag, v) => ({\n  topic: ROOT + \"/KPI/\" + tag,\n  payload: { value: Math.round(v * 1000) / 10, unit: \"%\", quality: \"GOOD\", timestamp: ts, janela: \"15min\", source: { calculado_por: \"Node-RED\" } },\n  retain: true,\n  qos: 1,\n});\nnode.status({ fill: \"green\", shape: \"dot\", text: \"OEE \" + (oee * 100).toFixed(1) + \"%\" });\nreturn [[mk(\"OEE\", oee), mk(\"Disponibilidade\", disp), mk(\"Performance\", perf), mk(\"Qualidade\", qual)]];\n",
+    "func": "// ============================================================\n// OEE DA LINHA (janela móvel de 15 min)\n// Disponibilidade = tempo PRODUZINDO / tempo planejado (linha ligada)\n// Performance     = potes produzidos / (taxa ideal * tempo produzindo)\n// Qualidade       = potes bons / potes totais\n// ============================================================\nconst JANELA_S = 15 * 60;\nconst TAXA_IDEAL = Number(env.get(\"OEE_TAXA_IDEAL\") || 150); // potes/min\n\nconst st = context.get(\"st\") || { estado: 0, ok: null, rej: null, okNow: null, rejNow: null, samples: [], last: Date.now() };\n\nif (msg.topic !== \"tick\") {\n  const u = msg.uns;\n  if (!u || u.asset !== \"Envasadora_1\") return null;\n  const v = msg.payload && msg.payload.value;\n  if (u.tag === \"Estado\") st.estado = v;\n  if (u.tag === \"Contador_Produzido\") st.okNow = v;\n  if (u.tag === \"Contador_Rejeitado\") st.rejNow = v;\n  context.set(\"st\", st);\n  return null;\n}\n\nconst now = Date.now();\nconst dt = (now - st.last) / 1000;\nst.last = now;\n\n// diferenças dos contadores (contador zerado => nova base)\nlet dOk = 0, dRej = 0;\nif (st.okNow !== null) { if (st.ok !== null && st.okNow >= st.ok) dOk = st.okNow - st.ok; st.ok = st.okNow; }\nif (st.rejNow !== null) { if (st.rej !== null && st.rejNow >= st.rej) dRej = st.rejNow - st.rej; st.rej = st.rejNow; }\n\nst.samples.push({ dt, planned: st.estado === 0 ? 0 : dt, run: st.estado === 1 ? dt : 0, ok: dOk, rej: dRej });\nlet total = st.samples.reduce((a, s) => a + s.dt, 0);\nwhile (total > JANELA_S && st.samples.length > 1) total -= st.samples.shift().dt;\ncontext.set(\"st\", st);\n\nconst sum = (k) => st.samples.reduce((a, s) => a + s[k], 0);\nconst planned = sum(\"planned\"), run = sum(\"run\"), ok = sum(\"ok\"), rej = sum(\"rej\");\nif (planned < 1) { node.status({ fill: \"grey\", shape: \"ring\", text: \"linha parada\" }); return null; }\n\nconst disp = run / planned;\nconst perf = run > 0 ? Math.min(1, (ok + rej) / ((TAXA_IDEAL / 60) * run)) : 0;\nconst qual = ok + rej > 0 ? ok / (ok + rej) : 1;\nconst oee = disp * perf * qual;\n\n// o nó \"Modelo UNS\" coloca estes números no JSON da linha\nconst pct = (v) => Math.round(v * 1000) / 10;\nflow.set(\"oee\", { OEE: pct(oee), Disponibilidade: pct(disp), Performance: pct(perf), Qualidade: pct(qual) });\nnode.status({ fill: \"green\", shape: \"dot\", text: \"OEE \" + (oee * 100).toFixed(1) + \"%\" });\nreturn null;\n",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -332,50 +353,10 @@
     "finalize": "",
     "libs": [],
     "x": 760,
-    "y": 340,
+    "y": 420,
     "wires": [
-      [
-        "c1000000000000c2"
-      ]
+      []
     ]
-  },
-  {
-    "id": "c1000000000000f1",
-    "type": "function",
-    "z": "a1f0c0de00000001",
-    "name": "Indicadores da linha",
-    "func": "// ============================================================\n// INDICADORES DA LINHA (calculados a partir do UNS e publicados no UNS)\n//   KPI/Estado_Linha          estado consolidado da linha\n//   KPI/Potes_Min             produção da linha (velocidade da envasadora)\n//   <Equipamento>/<Tag>_Desvio   PV x SP: desvio, %, tolerância e status\n//   Alertas/Ativos            lista de alertas ativos (com \"desde\")\n// ============================================================\nconst ESTADOS = { 0: \"PARADO\", 1: \"PRODUZINDO\", 2: \"FALHA\", 3: \"SETUP\", 4: \"AGUARDANDO\" };\n\n// tolerância de cada variável em relação ao setpoint (mesma unidade da tag)\nconst TOLERANCIA = {\n  \"Pasteurizador_1/Temperatura\": 1.5,\n  \"Freezer_1/Temperatura_Saida\": 0.5,\n  \"Freezer_1/Overrun\": 5,\n  \"Envasadora_1/Velocidade\": 5,\n  \"Envasadora_1/Peso_Medio\": 15,\n  \"Tunel_Endurecimento_1/Temperatura\": 2,\n};\nconst NIVEL_FILME_MIN = 10; // %\n\nconst st = context.get(\"st\") || { tags: {}, desde: {} };\n\n// mensagens do UNS: só guarda o último payload de cada tag\nif (msg.topic !== \"tick\") {\n  if (msg.uns) st.tags[msg.uns.asset + \"/\" + msg.uns.tag] = msg.payload;\n  context.set(\"st\", st);\n  return null;\n}\n\nconst ROOT = [env.get(\"UNS_PREFIX\"), env.get(\"UNS_BASE\"), env.get(\"UNS_LINE\")].filter(Boolean).join(\"/\");\nconst ts = new Date().toISOString();\nconst r = (v, d) => (v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d));\nconst get = (k) => st.tags[k];\nconst out = [];\nconst pub = (sub, payload) => out.push({\n  topic: ROOT + \"/\" + sub,\n  payload: Object.assign({ quality: \"GOOD\" }, payload, { timestamp: ts, source: { calculado_por: \"Node-RED\" } }),\n  retain: true,\n  qos: 1,\n});\n\n// ---- estado de cada equipamento e da linha\nconst estado = {};\nfor (const [k, p] of Object.entries(st.tags)) {\n  const [asset, tag] = k.split(\"/\");\n  if (tag === \"Estado\") estado[asset] = p.value;\n}\nconst codigos = Object.values(estado);\nif (codigos.length) {\n  let linha;\n  if (codigos.includes(2)) linha = 2;\n  else if (codigos.includes(3)) linha = 3;\n  else if (codigos.every((c) => c === 1)) linha = 1;\n  else if (codigos.every((c) => c === 0)) linha = 0;\n  else linha = 4;\n  pub(\"KPI/Estado_Linha\", { value: linha, text: ESTADOS[linha] });\n}\n\n// ---- produção\nconst vel = get(\"Envasadora_1/Velocidade\");\nif (vel) pub(\"KPI/Potes_Min\", { value: r(vel.value, 1), unit: \"potes/min\", quality: vel.quality });\n\n// ---- desvios em relação ao setpoint\nconst alertas = [];\nfor (const [k, tol] of Object.entries(TOLERANCIA)) {\n  const pv = get(k), sp = get(k + \"_SP\");\n  if (!pv || !sp || typeof pv.value !== \"number\" || typeof sp.value !== \"number\") continue;\n  const [asset, tag] = k.split(\"/\");\n  const desvio = pv.value - sp.value;\n  const pct = sp.value !== 0 ? (100 * desvio) / Math.abs(sp.value) : null;\n  // sensor com qualidade ruim: o desvio não é confiável (o alerta de qualidade já cobre)\n  const status = pv.quality && pv.quality !== \"GOOD\" ? \"QUALIDADE_RUIM\"\n    : estado[asset] !== 1 ? \"FORA_DE_PRODUCAO\"\n    : Math.abs(desvio) > 2 * tol ? \"CRÍTICO\"\n    : Math.abs(desvio) > tol ? \"ALERTA\" : \"OK\";\n  pub(asset + \"/\" + tag + \"_Desvio\", {\n    value: r(desvio, 3), unit: pv.unit, pv: r(pv.value, 3), sp: r(sp.value, 3),\n    percentual: r(pct, 2), tolerancia: tol, status, quality: pv.quality,\n  });\n  if (status === \"ALERTA\" || status === \"CRÍTICO\") {\n    alertas.push({ severidade: status, equipamento: asset, alerta: tag + \" fora do setpoint\",\n      detalhe: \"PV \" + r(pv.value, 2) + \" · SP \" + r(sp.value, 2) + \" · tolerância ±\" + tol });\n  }\n}\n\n// ---- equipamentos fora de produção\nfor (const [asset, c] of Object.entries(estado)) {\n  if (c === 1) continue;\n  alertas.push({\n    severidade: c === 2 ? \"CRÍTICO\" : c === 3 ? \"INFO\" : \"ALERTA\",\n    equipamento: asset,\n    alerta: \"Equipamento em \" + (ESTADOS[c] || c),\n    detalhe: c === 4 ? \"bloqueado por outro equipamento da linha\" : \"\",\n  });\n}\n\n// ---- qualidade OPC UA ruim\nfor (const [k, p] of Object.entries(st.tags)) {\n  if (p.quality && p.quality !== \"GOOD\") {\n    const [asset, tag] = k.split(\"/\");\n    alertas.push({ severidade: \"CRÍTICO\", equipamento: asset, alerta: tag + \" com qualidade \" + p.quality, detalhe: \"falha de sensor ou de comunicação\" });\n  }\n}\n\n// ---- consumíveis\nconst filme = get(\"Embaladora_1/Nivel_Filme\");\nif (filme && filme.value < NIVEL_FILME_MIN) {\n  alertas.push({ severidade: \"ALERTA\", equipamento: \"Embaladora_1\", alerta: \"Bobina de filme acabando\", detalhe: \"nível \" + r(filme.value, 1) + \" %\" });\n}\n\n// ---- \"desde\": quando cada alerta apareceu\nconst desde = {};\nfor (const a of alertas) {\n  const key = a.equipamento + \"|\" + a.alerta;\n  a.desde = st.desde[key] || ts;\n  desde[key] = a.desde;\n}\nst.desde = desde;\ncontext.set(\"st\", st);\n\nconst ORDEM = { \"CRÍTICO\": 0, \"ALERTA\": 1, \"INFO\": 2 };\nalertas.sort((x, y) => ORDEM[x.severidade] - ORDEM[y.severidade] || x.equipamento.localeCompare(y.equipamento));\nconst criticos = alertas.filter((a) => a.severidade === \"CRÍTICO\").length;\npub(\"Alertas/Ativos\", { value: alertas.length, criticos, alertas });\n\nnode.status({ fill: criticos ? \"red\" : alertas.length ? \"yellow\" : \"green\", shape: \"dot\", text: alertas.length + \" alerta(s), \" + criticos + \" crítico(s)\" });\nreturn [out];\n",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 760,
-    "y": 400,
-    "wires": [
-      [
-        "c1000000000000c2"
-      ]
-    ]
-  },
-  {
-    "id": "c1000000000000c2",
-    "type": "mqtt out",
-    "z": "a1f0c0de00000001",
-    "name": "UNS · indicadores",
-    "topic": "",
-    "qos": "1",
-    "retain": "true",
-    "respTopic": "",
-    "contentType": "",
-    "userProps": "",
-    "correl": "",
-    "expiry": "",
-    "broker": "b0b0c0de00000001",
-    "x": 1030,
-    "y": 370,
-    "wires": []
   },
   {
     "id": "d1000000000000a1",
@@ -471,7 +452,7 @@
     "type": "function",
     "z": "a1f0c0de00000002",
     "name": "UNS → linhas SQL",
-    "func": "// ============================================================\n// UNS -> linhas SQL (TimescaleDB)\n// Aceita os dois formatos que aparecem no broker:\n//  - uma tag por tópico:     {\"value\": 82.1, \"unit\": \"°C\", \"quality\": \"GOOD\", ...}\n//  - um ativo por tópico:    {\"Temperatura\": 82.1, \"Vazao\": 5400, ...}  (comum no HighByte)\n// ============================================================\nif (msg.retain) return null; // mensagem retida antiga (entrega inicial ao assinar)\n\n// latência só é medida quando o payload muda (heartbeats repetem o mesmo payload)\nconst ultimos = context.get(\"ultimos\") || {};\nconst raw = typeof msg.payload === \"string\" ? msg.payload : JSON.stringify(msg.payload);\nconst mudou = ultimos[msg.topic] !== raw;\nultimos[msg.topic] = raw;\ncontext.set(\"ultimos\", ultimos);\n\nconst segs = msg.topic.split(\"/\");\nconst source = segs[0];\nlet p = msg.payload;\nif (typeof p === \"string\") { try { p = JSON.parse(p); } catch (e) {} }\n\nconst now = Date.now();\nconst rows = [];\nfunction toNum(v) {\n  if (typeof v === \"number\") return Number.isFinite(v) ? v : null;\n  if (typeof v === \"boolean\") return v ? 1 : 0;\n  if (typeof v === \"string\" && v.trim() !== \"\" && Number.isFinite(Number(v))) return Number(v);\n  return null;\n}\nfunction row(asset, tag, v, meta, payload) {\n  meta = meta || {};\n  const tsRaw = meta.timestamp || meta._timestamp || meta.Timestamp;\n  const ts = tsRaw ? Date.parse(tsRaw) : NaN;\n  const num = toNum(v);\n  const text = typeof v === \"string\" ? v : meta.text || (v !== null && typeof v === \"object\" ? JSON.stringify(v) : null);\n  rows.push([new Date(now).toISOString(), source, msg.topic, asset, tag, num, text,\n    meta.quality ? String(meta.quality).toUpperCase() : null, meta.unit || null,\n    mudou && Number.isFinite(ts) ? Math.max(0, now - ts) : null,\n    payload && typeof payload === \"object\" ? JSON.stringify(payload) : null]);\n}\n\nif (p && typeof p === \"object\" && !Array.isArray(p)) {\n  if (\"value\" in p) {\n    row(segs[segs.length - 2], segs[segs.length - 1], p.value, p, p);\n  } else {\n    let asset = segs[segs.length - 1];\n    if ([\"tags\", \"data\", \"valores\"].includes(asset.toLowerCase())) asset = segs[segs.length - 2];\n    const meta = { timestamp: p._timestamp || p.timestamp || p.Timestamp };\n    for (const [k, v] of Object.entries(p)) {\n      if (k.startsWith(\"_\") || k === \"timestamp\" || k === \"Timestamp\") continue;\n      if (v !== null && typeof v === \"object\" && \"value\" in v) row(asset, k, v.value, Object.assign({}, meta, v), v);\n      else if (v === null || typeof v !== \"object\") row(asset, k, v, meta);\n    }\n  }\n} else {\n  row(segs[segs.length - 2], segs[segs.length - 1], p, {});\n}\nif (!rows.length) return null;\n\nconst cols = 11;\nconst values = rows.map((r, i) => \"(\" + r.map((_, j) => \"$\" + (i * cols + j + 1)).join(\",\") + \")\").join(\",\");\nmsg.query = \"INSERT INTO uns_history (time, source, topic, asset, tag, value_num, value_text, quality, unit, latency_ms, payload) VALUES \" + values;\nmsg.params = rows.flat();\nreturn msg;\n",
+    "func": "// ============================================================\n// UNS -> linhas SQL (TimescaleDB)\n// Aceita os dois formatos que aparecem no broker:\n//  - uma tag por tópico:     {\"value\": 82.1, \"unit\": \"°C\", \"quality\": \"GOOD\", ...}\n//  - um ativo por tópico:    {\"Temperatura\": 82.1, \"Vazao\": 5400, \"_unidades\": {...}, ...}\n// ============================================================\nif (msg.retain) return null; // mensagem retida antiga (entrega inicial ao assinar)\n\n// latência só é medida quando o payload muda (heartbeats repetem o mesmo payload)\nconst ultimos = context.get(\"ultimos\") || {};\nconst raw = typeof msg.payload === \"string\" ? msg.payload : JSON.stringify(msg.payload);\nconst mudou = ultimos[msg.topic] !== raw;\nultimos[msg.topic] = raw;\ncontext.set(\"ultimos\", ultimos);\n\nconst segs = msg.topic.split(\"/\");\nconst source = segs[0];\nlet p = msg.payload;\nif (typeof p === \"string\") { try { p = JSON.parse(p); } catch (e) {} }\n\nconst now = Date.now();\nconst rows = [];\nfunction toNum(v) {\n  if (typeof v === \"number\") return Number.isFinite(v) ? v : null;\n  if (typeof v === \"boolean\") return v ? 1 : 0;\n  if (typeof v === \"string\" && v.trim() !== \"\" && Number.isFinite(Number(v))) return Number(v);\n  return null;\n}\nfunction row(asset, tag, v, meta, payload) {\n  meta = meta || {};\n  const tsRaw = meta.timestamp || meta._timestamp || meta.Timestamp;\n  const ts = tsRaw ? Date.parse(tsRaw) : NaN;\n  const num = toNum(v);\n  const text = typeof v === \"string\" ? v : meta.text || (v !== null && typeof v === \"object\" ? JSON.stringify(v) : null);\n  rows.push([new Date(now).toISOString(), source, msg.topic, asset, tag, num, text,\n    meta.quality ? String(meta.quality).toUpperCase() : null, meta.unit || null,\n    mudou && Number.isFinite(ts) ? Math.max(0, now - ts) : null,\n    payload !== null && typeof payload === \"object\" ? JSON.stringify(payload) : null]);\n}\n\nif (p && typeof p === \"object\" && !Array.isArray(p)) {\n  if (\"value\" in p) {\n    row(segs[segs.length - 2], segs[segs.length - 1], p.value, p, p);\n  } else {\n    let asset = segs[segs.length - 1];\n    if ([\"tags\", \"data\", \"valores\"].includes(asset.toLowerCase())) asset = segs[segs.length - 2];\n    const tsObj = p._timestamp || p.timestamp || p.Timestamp;\n    const unidades = p._unidades || {};\n    const ruins = p._tags_ruins || [];\n    for (const [k, v] of Object.entries(p)) {\n      if (k.startsWith(\"_\") || k === \"timestamp\" || k === \"Timestamp\") continue;\n      const meta = { timestamp: tsObj, unit: unidades[k] };\n      if (p._qualidade) meta.quality = ruins.includes(k) ? \"BAD\" : \"GOOD\";\n      if (Array.isArray(v)) row(asset, k, v.length, meta, v); // ex.: lista de alertas\n      else if (v !== null && typeof v === \"object\" && \"value\" in v) row(asset, k, v.value, Object.assign({}, meta, v), v);\n      else if (v === null || typeof v !== \"object\") row(asset, k, v, meta);\n    }\n  }\n} else {\n  row(segs[segs.length - 2], segs[segs.length - 1], p, {});\n}\nif (!rows.length) return null;\n\nconst cols = 11;\nconst values = rows.map((r, i) => \"(\" + r.map((_, j) => \"$\" + (i * cols + j + 1)).join(\",\") + \")\").join(\",\");\nmsg.query = \"INSERT INTO uns_history (time, source, topic, asset, tag, value_num, value_text, quality, unit, latency_ms, payload) VALUES \" + values;\nmsg.params = rows.flat();\nreturn msg;\n",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,

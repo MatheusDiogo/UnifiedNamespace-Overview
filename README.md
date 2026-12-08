@@ -40,32 +40,51 @@ Tudo roda no Railway.
 
 ## Hierarquia do UNS
 
-```
-nodered/unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1/
-├── Pasteurizador_1/        Temperatura (+_SP) · Vazao · Pressao · Estado
-├── Freezer_1/              Temperatura_Saida (+_SP) · Overrun (+_SP) · Velocidade_Dasher · Corrente_Motor · Estado
-├── Envasadora_1/           Velocidade (+_SP) · Contador_Produzido · Contador_Rejeitado · Peso_Medio (+_SP) · Produto · Estado
-├── Tunel_Endurecimento_1/  Temperatura (+_SP) · Velocidade_Esteira · Estado
-├── Embaladora_1/           Velocidade · Contador_Caixas · Nivel_Filme · Estado
-├── Robo_1/                 Ciclos · Tempo_Ciclo · Paletes_Completos · Torque_J1 · Estado
-├── KPI/                    OEE · Disponibilidade · Performance · Qualidade · Estado_Linha · Potes_Min
-└── Alertas/                Ativos   (lista de alertas com severidade e "desde")
+Um tópico por equipamento e um tópico para a linha, cada um com um JSON (publicado com *retain*):
 
-Além disso, cada variável com setpoint ganha um tópico `<Tag>_Desvio`
-(ex.: `Freezer_1/Overrun_Desvio`) com PV, SP, desvio %, tolerância e status.
-KPIs, desvios e alertas são calculados no Node-RED **a partir do UNS** e publicados de volta nele:
-o Grafana (ou qualquer outro consumidor) só lê.
 ```
-
-Payload de cada tag (publicado com *retain*):
+nodered/unilever/UFS/LATAM/BRAZIL/PE/ICE/
+└── LINHA_1                    ← Estado, Potes_Min, OEE, Disponibilidade, Performance, Qualidade, Alertas
+    ├── Pasteurizador_1        ← Estado, Temperatura (+SP/desvio), Vazao, Pressao
+    ├── Freezer_1              ← Estado, Temperatura_Saida (+SP/desvio), Overrun (+SP/desvio), Velocidade_Dasher, Corrente_Motor
+    ├── Envasadora_1           ← Estado, Velocidade (+SP/desvio), Contadores, Peso_Medio (+SP/desvio), Produto
+    ├── Tunel_Endurecimento_1  ← Estado, Temperatura (+SP/desvio), Velocidade_Esteira
+    ├── Embaladora_1           ← Estado, Velocidade, Contador_Caixas, Nivel_Filme
+    └── Robo_1                 ← Estado, Ciclos, Tempo_Ciclo, Paletes_Completos, Torque_J1
+```
 
 ```json
-{ "value": 120.4, "unit": "potes/min", "quality": "GOOD",
-  "timestamp": "2026-12-08T14:52:18.225Z",
-  "source": { "protocol": "OPC UA", "nodeId": "ns=1;s=ENV01.VEL_ATUAL" } }
+// …/LINHA_1/Freezer_1
+{
+  "Estado": 1, "Estado_Texto": "PRODUZINDO",
+  "Temperatura_Saida": -5.51, "Temperatura_Saida_SP": -5.5,
+  "Temperatura_Saida_Desvio": -0.01, "Temperatura_Saida_Desvio_Pct": 0.18,
+  "Overrun": 99.33, "Overrun_SP": 100, "Overrun_Desvio": -0.67, "Overrun_Desvio_Pct": -0.67,
+  "Velocidade_Dasher": 421.2, "Corrente_Motor": 44.79,
+  "_qualidade": "GOOD",
+  "_unidades": { "Temperatura_Saida": "°C", "Overrun": "%", "Velocidade_Dasher": "rpm", "…": "…" },
+  "_timestamp": "2026-12-08T18:41:11.350Z"
+}
+
+// …/LINHA_1
+{
+  "Estado": 1, "Estado_Texto": "PRODUZINDO",
+  "Potes_Min": 119.1, "OEE": 71, "Disponibilidade": 100, "Performance": 76.3, "Qualidade": 93.1,
+  "Alertas_Ativos": 1, "Alertas_Criticos": 0,
+  "Alertas": [ { "severidade": "ALERTA", "equipamento": "Freezer_1",
+                 "alerta": "Temperatura_Saida fora do setpoint",
+                 "detalhe": "PV -4.96 · SP -5.5 · tolerância ±0.5", "desde": "2026-12-08T18:40:39Z" } ],
+  "_unidades": { "Potes_Min": "potes/min", "OEE": "%", "…": "…" },
+  "_timestamp": "2026-12-08T18:41:11.350Z"
+}
 ```
 
-`_SP` são os setpoints (ex.: `Temperatura_SP`), ajustados na página do simulador.
+- `_SP` são os setpoints, ajustados na página do simulador. `_Desvio` / `_Desvio_Pct` ficam `null` com o
+  equipamento fora de produção ou com leitura de qualidade ruim.
+- Campos com `_` são metadados (unidades, qualidade, timestamp).
+- KPIs, desvios e alertas são calculados no Node-RED **a partir do UNS** e publicados de volta nele.
+  O Grafana, ou qualquer outro consumidor, só lê.
+- O tópico é republicado quando o conteúdo muda, ou a cada 10 s (heartbeat).
 
 O prefixo `nodered/` (e `highbyte/`) existe para comparar as duas ferramentas lado a lado. Num UNS de
 produção, a raiz seria direto `unilever/...` (no Node-RED, basta definir `UNS_PREFIX` vazio).

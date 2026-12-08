@@ -82,24 +82,27 @@ uma expressão que converta o código: `0 PARADO · 1 PRODUZINDO · 2 FALHA · 3
 **Pipelines** (ou **Flows**, em versões mais antigas): origem = as instâncias, destino = output MQTT,
 gatilho = polling de 1 s (ou *on change*). Ative.
 
-O HighByte publica **um objeto por equipamento**:
+As duas ferramentas publicam **um objeto por equipamento** no mesmo caminho, mudando só a raiz:
+
+```
+nodered/unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1/Envasadora_1
+highbyte/unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1/Envasadora_1
+```
 
 ```json
-// highbyte/unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1/Envasadora_1
+// highbyte/…/Envasadora_1 (exemplo)
 { "Velocidade": 120.4, "Contador_Produzido": 1532, "Contador_Rejeitado": 21,
   "Peso_Medio": 751.2, "Produto": "Sorvete Creme 1,5L", "Estado": 1, "Estado_Texto": "PRODUZINDO" }
 ```
 
-O Node-RED publica **uma tag por tópico**:
+Use os **mesmos nomes de campo** do Node-RED (veja o JSON no UNS Explorer). Assim o historiador
+(flow *2 · UNS → Historiador*) grava tudo na mesma estrutura, e os painéis do Grafana funcionam com a
+variável **Fonte (ETL)** em `highbyte`. Campos que começam com `_` são tratados como metadados:
+`_unidades` (mapa campo → unidade), `_qualidade` e `_timestamp`.
 
-```json
-// nodered/unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1/Envasadora_1/Velocidade
-{ "value": 120.4, "unit": "potes/min", "quality": "GOOD", "timestamp": "...", "source": { ... } }
-```
-
-Os dois formatos são válidos em um UNS, e essa diferença é um bom ponto de discussão na apresentação.
-O historiador do Node-RED (flow *2 · UNS → Historiador*) entende os dois e grava tudo no TimescaleDB:
-no Grafana, mude a variável **Fonte (ETL)** para `highbyte`.
+Para comparar o trabalho de cada ferramenta: no Node-RED, o modelo do equipamento é montado em código
+(nó *Modelo UNS*). No HighByte, é declarado (Model + Instance). KPIs e alertas da linha (`…/LINHA_1`)
+são publicados pelo Node-RED; no HighByte, eles podem ser feitos com um modelo `Linha` e expressões.
 
 > Se publicar o objeto num subtópico como `.../Envasadora_1/tags`, o historiador também entende
 > (`tags`, `data` e `valores` são tratados como sufixos).

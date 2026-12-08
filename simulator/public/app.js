@@ -276,7 +276,11 @@ function leafSummary(entry) {
       const v = typeof p.value === "object" ? JSON.stringify(p.value) : p.value;
       return { text: `${v}${p.unit ? " " + p.unit : ""}${p.text ? ` · ${p.text}` : ""}${bad ? ` (${p.quality})` : ""}`, bad };
     }
-    return { text: `{${Object.keys(p).length} campos}`, bad: false };
+    // objeto de equipamento/linha: {Estado_Texto, _qualidade, Alertas_Ativos…}
+    const campos = Object.keys(p).filter((k) => !k.startsWith("_")).length;
+    const extra = [p.Estado_Texto, p.Alertas_Ativos ? `${p.Alertas_Ativos} alerta(s)` : null].filter(Boolean).join(" · ");
+    const bad = p._qualidade && p._qualidade !== "GOOD";
+    return { text: `{${campos} campos}${extra ? " · " + extra : ""}${bad ? " (BAD)" : ""}`, bad };
   }
   return { text: String(p), bad: false };
 }
