@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UNS Demo · LINHA_1</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏭</text></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">UNS</span>
+      <div>
+        <div class="title">Unified Namespace · Demo prática</div>
+        <div class="subtitle mono" id="unsBase">unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1</div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="sim" class="active">Simulação</button>
+      <button data-tab="uns">UNS Explorer</button>
+      <button data-tab="nodered">Node-RED</button>
+      <button data-tab="highbyte">HighByte</button>
+      <button data-tab="grafana">Grafana</button>
+      <button data-tab="arch">Arquitetura</button>
+    </nav>
+    <div class="pills">
+      <span class="pill" id="pillWs" title="Conexão da página com o simulador">WS</span>
+      <span class="pill" id="pillOpc" title="Servidor OPC UA">OPC UA</span>
+      <span class="pill" id="pillMqtt" title="Conexão com o broker MQTT (UNS)">MQTT</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= SIMULAÇÃO ================= -->
+    <section class="tab-panel active" id="tab-sim">
+      <div class="controlbar card">
+        <button class="btn big" id="btnRun">▶ Ligar linha</button>
+        <div class="kpis">
+          <div class="kpi"><span class="kpi-v" id="kVel">0</span><span class="kpi-l">potes/min</span></div>
+          <div class="kpi"><span class="kpi-v" id="kOk">0</span><span class="kpi-l">potes bons</span></div>
+          <div class="kpi"><span class="kpi-v" id="kRej">0</span><span class="kpi-l">rejeitados</span></div>
+          <div class="kpi"><span class="kpi-v" id="kCx">0</span><span class="kpi-l">caixas</span></div>
+          <div class="kpi"><span class="kpi-v" id="kPal">0</span><span class="kpi-l">paletes</span></div>
+          <div class="kpi"><span class="kpi-v" id="kProd">—</span><span class="kpi-l">produto</span></div>
+        </div>
+        <div class="controlbar-actions">
+          <button class="btn ghost" id="btnResetCounters">Zerar contadores</button>
+          <button class="btn ghost" id="btnResetFaults">Limpar falhas</button>
+        </div>
+      </div>
+
+      <div class="line" id="line"></div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h3>Setpoints do processo</h3>
+          <form id="settingsForm" class="settings"></form>
+        </div>
+        <div class="card">
+          <h3>Cenários</h3>
+          <div class="scenarios">
+            <button class="btn sc" data-sc="partida">🚀 Partida da linha<small>liga tudo em AUTO</small></button>
+            <button class="btn sc warn" data-sc="falha_freezer">❄️ Falha no freezer<small>30 s em FALHA</small></button>
+            <button class="btn sc" data-sc="troca_sabor">🍦 Troca de sabor<small>20 s de SETUP + novo SKU</small></button>
+            <button class="btn sc warn" data-sc="sensor_travado">📌 Sensor travado<small>Peso_Medio congela</small></button>
+            <button class="btn sc bad" data-sc="perda_comunicacao">📡 Perda de comunicação<small>Túnel com qualidade BAD</small></button>
+            <button class="btn sc warn" data-sc="drift_overrun">📈 Drift no overrun<small>+18 % no sensor → refugo</small></button>
+            <button class="btn sc bad" data-sc="parada">⏹ Parada total<small>desliga a linha</small></button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Eventos</h3>
+          <ul class="log mono" id="log"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Tags no servidor OPC UA <span class="muted mono" id="opcEndpoint"></span></h3>
+          <span class="muted">Ruído, offset, travamento e qualidade por tag: o que o ETL vai receber</span>
+        </div>
+        <div class="table-wrap">
+          <table class="tags" id="tagTable">
+            <thead>
+              <tr>
+                <th>NodeId (CLP)</th><th>Ativo / tag</th><th class="num">Valor</th><th>Qualidade</th>
+                <th>Ruído ×</th><th>Offset</th><th>Travar</th><th>BAD</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= UNS ================= -->
+    <section class="tab-panel" id="tab-uns">
+      <div class="uns-layout">
+        <div class="card uns-tree-card">
+          <div class="card-head">
+            <h3>Árvore do UNS <span class="muted" id="unsCount"></span></h3>
+            <div class="row">
+              <input type="search" id="unsFilter" placeholder="filtrar tópicos…" />
+              <button class="btn ghost small" id="btnExpand">expandir</button>
+              <button class="btn ghost small" id="btnCollapse">recolher</button>
+              <button class="btn ghost small" id="btnClearUns">limpar</button>
+            </div>
+          </div>
+          <div class="uns-tree mono" id="unsTree"><div class="empty">Aguardando mensagens no broker… (assinando <span id="unsSubs"></span>)</div></div>
+        </div>
+        <div class="card uns-detail-card">
+          <h3>Mensagem</h3>
+          <div id="unsDetail" class="uns-detail"><div class="empty">Selecione um tópico na árvore.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= EMBEDS ================= -->
+    <section class="tab-panel embed" id="tab-nodered" data-embed="nodered"></section>
+    <section class="tab-panel embed" id="tab-highbyte" data-embed="highbyte"></section>
+    <section class="tab-panel embed" id="tab-grafana" data-embed="grafana"></section>
+
+    <!-- ================= ARQUITETURA ================= -->
+    <section class="tab-panel" id="tab-arch">
+      <div class="card arch">
+        <h3>Do chão de fábrica ao UNS</h3>
+        <div class="arch-flow">
+          <div class="arch-col">
+            <div class="arch-box src">🏭 <b>Simulador LINHA_1</b><span>Esta página: processo de sorvete com 6 equipamentos</span></div>
+            <div class="arch-arrow">▼</div>
+            <div class="arch-box opc">🔌 <b>Servidor OPC UA</b><span class="mono">opc.tcp://simulator:4840</span><span>Tags "de CLP": <span class="mono">ENV01.VEL_ATUAL</span>, <span class="mono">FRZ01.TT_SAIDA</span>…</span></div>
+          </div>
+          <div class="arch-split">
+            <div class="arch-box etl nr">🔴 <b>Node-RED</b><span>Flow: assina OPC UA → mapeia CLP → UNS → contextualiza (unidade, qualidade, estado) → calcula OEE</span><span class="mono">nodered/unilever/…</span></div>
+            <div class="arch-box etl hb">🟦 <b>HighByte Intelligence Hub</b><span>Connection OPC UA → Model → Instances → Pipeline</span><span class="mono">highbyte/unilever/…</span></div>
+          </div>
+          <div class="arch-col">
+            <div class="arch-box broker">📡 <b>Mosquitto (UNS)</b><span class="mono">…/PE/ICE/LINHA_1/Envasadora_1/Velocidade</span><span>Fonte única da verdade, orientada a eventos</span></div>
+            <div class="arch-arrow">▼</div>
+            <div class="arch-consumers">
+              <div class="arch-box cons">🗄️ <b>TimescaleDB</b><span>Histórico de tudo que passa pelo UNS</span></div>
+              <div class="arch-box cons">📊 <b>Grafana</b><span>Dashboards da linha</span></div>
+              <div class="arch-box cons">🧭 <b>UNS Explorer</b><span>Aba desta página</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="arch-notes">
+          <div><h4>Por que UNS?</h4><p>Cada sistema publica o que sabe num único lugar, com a hierarquia ISA-95 (<span class="mono">empresa/site/área/linha/equipamento</span>). Os consumidores (MES, ERP, BI, IA) assinam o que precisam, sem integração ponto a ponto.</p></div>
+          <div><h4>Papel do ETL</h4><p>O CLP fala <span class="mono">ENV01.CNT_OK = 1532</span>. O UNS fala <span class="mono">…/LINHA_1/Envasadora_1/Contador_Produzido = {"value":1532,"unit":"potes","quality":"GOOD"}</span>. Quem traduz um no outro é o Node-RED ou o HighByte.</p></div>
+          <div><h4>Comparação</h4><p>As duas ferramentas leem o mesmo servidor OPC UA e publicam em raízes diferentes do broker (<span class="mono">nodered/</span> e <span class="mono">highbyte/</span>). Compare payloads no UNS Explorer e latência no Grafana.</p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

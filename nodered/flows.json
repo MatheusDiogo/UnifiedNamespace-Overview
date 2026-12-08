@@ -1,0 +1,536 @@
+[
+  {
+    "id": "a1f0c0de00000001",
+    "type": "tab",
+    "label": "1 · OPC UA → UNS (ETL)",
+    "disabled": false,
+    "info": "Assina as tags do CLP simulado (OPC UA), traduz para a hierarquia ISA-95 e publica no broker MQTT (UNS).\n\nRaiz dos tópicos: `UNS_PREFIX/UNS_BASE/UNS_LINE` (variáveis de ambiente do serviço)."
+  },
+  {
+    "id": "a1f0c0de00000002",
+    "type": "tab",
+    "label": "2 · UNS → Historiador",
+    "disabled": false,
+    "info": "Consumidor do UNS: grava tudo o que o Node-RED e o HighByte publicam no TimescaleDB (tabela uns_history), que o Grafana lê."
+  },
+  {
+    "id": "b0b0c0de00000001",
+    "type": "mqtt-broker",
+    "name": "Mosquitto (UNS)",
+    "broker": "${MQTT_HOST}",
+    "port": "${MQTT_PORT}",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "b0b0c0de00000002",
+    "type": "OpcUa-Endpoint",
+    "name": "PLC_LINHA_1 (simulador)",
+    "endpoint": "${OPCUA_ENDPOINT}",
+    "secpol": "None",
+    "secmode": "None",
+    "none": true,
+    "login": false,
+    "usercert": false,
+    "usercertificate": "",
+    "userprivatekey": ""
+  },
+  {
+    "id": "b0b0c0de00000003",
+    "type": "postgreSQLConfig",
+    "name": "TimescaleDB",
+    "host": "PGHOST",
+    "hostFieldType": "env",
+    "port": "PGPORT",
+    "portFieldType": "env",
+    "database": "PGDATABASE",
+    "databaseFieldType": "env",
+    "ssl": "false",
+    "sslFieldType": "bool",
+    "applicationName": "node-red-historian",
+    "applicationNameType": "str",
+    "max": "10",
+    "maxFieldType": "num",
+    "idle": "1000",
+    "idleFieldType": "num",
+    "connectionTimeout": "10000",
+    "connectionTimeoutFieldType": "num",
+    "user": "",
+    "userFieldType": "env",
+    "userEnv": "PGUSER",
+    "password": "",
+    "passwordFieldType": "env",
+    "passwordEnv": "PGPASSWORD"
+  },
+  {
+    "id": "c1000000000000a1",
+    "type": "comment",
+    "z": "a1f0c0de00000001",
+    "name": "CLP (OPC UA)  →  mapa de tags  →  contexto ISA-95  →  MQTT",
+    "info": "1. O inject dispara a lista de tags a assinar (a cada 30 s, para se recuperar caso o OPC UA ainda não estivesse no ar).\n2. O nó OPC UA cria um monitored item por tag e emite a cada mudança.\n3. A função de contexto monta o tópico ISA-95 e um payload JSON com valor, unidade, qualidade e timestamp.\n4. Publica retido no broker.",
+    "x": 330,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "c1000000000000b1",
+    "type": "inject",
+    "z": "a1f0c0de00000001",
+    "name": "assinar tags",
+    "props": [],
+    "repeat": "30",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "5",
+    "topic": "",
+    "x": 130,
+    "y": 120,
+    "wires": [
+      [
+        "c1000000000000b2"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000b2",
+    "type": "function",
+    "z": "a1f0c0de00000001",
+    "name": "Mapa CLP → UNS",
+    "func": "// ============================================================\n// MAPA CLP -> UNS\n// Cada linha liga uma tag \"crua\" do servidor OPC UA (nome de CLP)\n// ao ativo e ao nome de tag no Unified Namespace.\n// ============================================================\nconst MAP = [\n  // NodeId (s=)          Ativo no UNS              Tag no UNS              Unidade\n  [\"PAST01.TT_PAST\",     \"Pasteurizador_1\",        \"Temperatura\",          \"°C\"],\n  [\"PAST01.FT_VAZAO\",    \"Pasteurizador_1\",        \"Vazao\",                \"L/h\"],\n  [\"PAST01.PT_PRESSAO\",  \"Pasteurizador_1\",        \"Pressao\",              \"bar\"],\n  [\"PAST01.ESTADO\",      \"Pasteurizador_1\",        \"Estado\",               \"\"],\n  [\"FRZ01.TT_SAIDA\",     \"Freezer_1\",              \"Temperatura_Saida\",    \"°C\"],\n  [\"FRZ01.OVERRUN\",      \"Freezer_1\",              \"Overrun\",              \"%\"],\n  [\"FRZ01.SPD_DASHER\",   \"Freezer_1\",              \"Velocidade_Dasher\",    \"rpm\"],\n  [\"FRZ01.IT_MOTOR\",     \"Freezer_1\",              \"Corrente_Motor\",       \"A\"],\n  [\"FRZ01.ESTADO\",       \"Freezer_1\",              \"Estado\",               \"\"],\n  [\"ENV01.VEL_ATUAL\",    \"Envasadora_1\",           \"Velocidade\",           \"potes/min\"],\n  [\"ENV01.CNT_OK\",       \"Envasadora_1\",           \"Contador_Produzido\",   \"potes\"],\n  [\"ENV01.CNT_REJ\",      \"Envasadora_1\",           \"Contador_Rejeitado\",   \"potes\"],\n  [\"ENV01.WT_MEDIO\",     \"Envasadora_1\",           \"Peso_Medio\",           \"g\"],\n  [\"ENV01.PRODUTO\",      \"Envasadora_1\",           \"Produto\",              \"\"],\n  [\"ENV01.ESTADO\",       \"Envasadora_1\",           \"Estado\",               \"\"],\n  [\"TUN01.TT_AMB\",       \"Tunel_Endurecimento_1\",  \"Temperatura\",          \"°C\"],\n  [\"TUN01.VEL_ESTEIRA\",  \"Tunel_Endurecimento_1\",  \"Velocidade_Esteira\",   \"m/min\"],\n  [\"TUN01.ESTADO\",       \"Tunel_Endurecimento_1\",  \"Estado\",               \"\"],\n  [\"EMB01.VEL_ATUAL\",    \"Embaladora_1\",           \"Velocidade\",           \"caixas/min\"],\n  [\"EMB01.CNT_CX\",       \"Embaladora_1\",           \"Contador_Caixas\",      \"caixas\"],\n  [\"EMB01.NIVEL_FILME\",  \"Embaladora_1\",           \"Nivel_Filme\",          \"%\"],\n  [\"EMB01.ESTADO\",       \"Embaladora_1\",           \"Estado\",               \"\"],\n  [\"ROB01.CNT_CICLOS\",   \"Robo_1\",                 \"Ciclos\",               \"ciclos\"],\n  [\"ROB01.T_CICLO\",      \"Robo_1\",                 \"Tempo_Ciclo\",          \"s\"],\n  [\"ROB01.CNT_PALETES\",  \"Robo_1\",                 \"Paletes_Completos\",    \"paletes\"],\n  [\"ROB01.TQ_J1\",        \"Robo_1\",                 \"Torque_J1\",            \"%\"],\n  [\"ROB01.ESTADO\",       \"Robo_1\",                 \"Estado\",               \"\"],\n];\n\n// Uma mensagem por tag: o nó OPC UA (ação \"subscribe\") cria um monitored item\n// para cada msg.topic. As propriedades extras (msg.uns) voltam junto em cada mudança.\n// Reenviar a lista é seguro: itens já assinados são ignorados.\nconst msgs = MAP.map(([plc, asset, tag, unit]) => ({\n  topic: \"ns=1;s=\" + plc,\n  uns: { plc, asset, tag, unit },\n}));\nnode.status({ fill: \"blue\", shape: \"dot\", text: msgs.length + \" tags\" });\nreturn [msgs];\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 320,
+    "y": 120,
+    "wires": [
+      [
+        "c1000000000000b3"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000b3",
+    "type": "OpcUa-Client",
+    "z": "a1f0c0de00000001",
+    "endpoint": "b0b0c0de00000002",
+    "action": "subscribe",
+    "deadbandtype": "a",
+    "deadbandvalue": 1,
+    "time": "1",
+    "timeUnit": "s",
+    "certificate": "n",
+    "localfile": "",
+    "localkeyfile": "",
+    "securitymode": "None",
+    "securitypolicy": "None",
+    "useTransport": false,
+    "maxChunkCount": 1,
+    "maxMessageSize": 8192,
+    "receiveBufferSize": 8192,
+    "sendBufferSize": 8192,
+    "setstatusandtime": false,
+    "keepsessionalive": true,
+    "name": "OPC UA subscribe",
+    "applicationName": "",
+    "applicationUri": "",
+    "x": 530,
+    "y": 120,
+    "wires": [
+      [
+        "c1000000000000b4"
+      ],
+      [
+        "c1000000000000b9"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "c1000000000000b4",
+    "type": "function",
+    "z": "a1f0c0de00000001",
+    "name": "Contextualizar (ISA-95)",
+    "func": "// ============================================================\n// CONTEXTUALIZAÇÃO (ISA-95)\n// Tag de CLP + valor cru  ->  tópico hierárquico + payload com contexto\n// ============================================================\nconst ESTADOS = { 0: \"PARADO\", 1: \"PRODUZINDO\", 2: \"FALHA\", 3: \"SETUP\", 4: \"AGUARDANDO\" };\n\nconst ROOT = [env.get(\"UNS_PREFIX\"), env.get(\"UNS_BASE\"), env.get(\"UNS_LINE\")]\n  .filter(Boolean).join(\"/\");\n\nconst u = msg.uns;\nif (!u) return null;\n\n// Qualidade OPC UA: os 2 bits mais altos do StatusCode (00 Good, 01 Uncertain, 10 Bad)\nconst code = msg.statusCode && typeof msg.statusCode.value === \"number\" ? msg.statusCode.value : 0;\nconst sev = code >>> 30;\nconst quality = sev === 0 ? \"GOOD\" : sev === 1 ? \"UNCERTAIN\" : \"BAD\";\n\nlet value = msg.payload;\nif (typeof value === \"number\" && !Number.isInteger(value)) value = Math.round(value * 1000) / 1000;\n\nconst payload = {\n  value,\n  unit: u.unit || undefined,\n  quality,\n  timestamp: new Date(msg.sourceTimestamp || Date.now()).toISOString(),\n  source: { protocol: \"OPC UA\", nodeId: msg.topic },\n};\nif (u.tag === \"Estado\") payload.text = ESTADOS[value] || \"DESCONHECIDO\";\n\nconst out = { topic: ROOT + \"/\" + u.asset + \"/\" + u.tag, payload, retain: true, qos: 1, uns: u };\n\n// guarda o último valor de cada tópico para o heartbeat\nconst ultimos = flow.get(\"ultimos\") || {};\nultimos[out.topic] = { payload, uns: u };\nflow.set(\"ultimos\", ultimos);\n\nreturn out;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 760,
+    "y": 120,
+    "wires": [
+      [
+        "c1000000000000b5",
+        "c1000000000000b7",
+        "c1000000000000b8"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000b5",
+    "type": "mqtt out",
+    "z": "a1f0c0de00000001",
+    "name": "UNS",
+    "topic": "",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "b0b0c0de00000001",
+    "x": 1010,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "c1000000000000b7",
+    "type": "debug",
+    "z": "a1f0c0de00000001",
+    "name": "payload UNS",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1030,
+    "y": 170,
+    "wires": []
+  },
+  {
+    "id": "c1000000000000b9",
+    "type": "debug",
+    "z": "a1f0c0de00000001",
+    "name": "status OPC UA",
+    "active": true,
+    "tosidebar": false,
+    "console": false,
+    "tostatus": true,
+    "complete": "status",
+    "targetType": "msg",
+    "statusVal": "status",
+    "statusType": "msg",
+    "x": 760,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "c1000000000000e1",
+    "type": "inject",
+    "z": "a1f0c0de00000001",
+    "name": "a cada 10 s",
+    "props": [],
+    "repeat": "10",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "",
+    "topic": "",
+    "x": 140,
+    "y": 220,
+    "wires": [
+      [
+        "c1000000000000e2"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000e2",
+    "type": "function",
+    "z": "a1f0c0de00000001",
+    "name": "Heartbeat (republica últimos)",
+    "func": "// ============================================================\n// HEARTBEAT\n// OPC UA só notifica quando o valor muda. Republicar o último valor de cada\n// tópico periodicamente garante que:\n//  - tags \"paradas\" (Estado, Produto…) continuem aparecendo no histórico;\n//  - o UNS se recupere sozinho se o broker reiniciar.\n// ============================================================\nconst ultimos = flow.get(\"ultimos\") || {};\nconst msgs = Object.entries(ultimos).map(([topic, m]) => ({ topic, payload: m.payload, retain: true, qos: 1 }));\nnode.status({ fill: \"grey\", shape: \"dot\", text: msgs.length + \" tópicos @ \" + new Date().toLocaleTimeString(\"pt-BR\") });\nreturn [msgs];\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 370,
+    "y": 220,
+    "wires": [
+      [
+        "c1000000000000b5"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000c0",
+    "type": "comment",
+    "z": "a1f0c0de00000001",
+    "name": "KPI: OEE da linha calculado a partir do UNS (Envasadora_1)",
+    "info": "",
+    "x": 300,
+    "y": 280,
+    "wires": []
+  },
+  {
+    "id": "c1000000000000c1",
+    "type": "inject",
+    "z": "a1f0c0de00000001",
+    "name": "a cada 5 s",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "10",
+    "topic": "tick",
+    "x": 140,
+    "y": 340,
+    "wires": [
+      [
+        "c1000000000000b8"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000b8",
+    "type": "function",
+    "z": "a1f0c0de00000001",
+    "name": "OEE (janela 15 min)",
+    "func": "// ============================================================\n// OEE DA LINHA (janela móvel de 15 min)\n// Disponibilidade = tempo PRODUZINDO / tempo planejado (linha ligada)\n// Performance     = potes produzidos / (taxa ideal * tempo produzindo)\n// Qualidade       = potes bons / potes totais\n// ============================================================\nconst JANELA_S = 15 * 60;\nconst TAXA_IDEAL = Number(env.get(\"OEE_TAXA_IDEAL\") || 150); // potes/min\n\nconst st = context.get(\"st\") || { estado: 0, ok: null, rej: null, okNow: null, rejNow: null, samples: [], last: Date.now() };\n\nif (msg.topic !== \"tick\") {\n  const u = msg.uns;\n  if (!u || u.asset !== \"Envasadora_1\") return null;\n  const v = msg.payload && msg.payload.value;\n  if (u.tag === \"Estado\") st.estado = v;\n  if (u.tag === \"Contador_Produzido\") st.okNow = v;\n  if (u.tag === \"Contador_Rejeitado\") st.rejNow = v;\n  context.set(\"st\", st);\n  return null;\n}\n\nconst now = Date.now();\nconst dt = (now - st.last) / 1000;\nst.last = now;\n\n// diferenças dos contadores (contador zerado => nova base)\nlet dOk = 0, dRej = 0;\nif (st.okNow !== null) { if (st.ok !== null && st.okNow >= st.ok) dOk = st.okNow - st.ok; st.ok = st.okNow; }\nif (st.rejNow !== null) { if (st.rej !== null && st.rejNow >= st.rej) dRej = st.rejNow - st.rej; st.rej = st.rejNow; }\n\nst.samples.push({ dt, planned: st.estado === 0 ? 0 : dt, run: st.estado === 1 ? dt : 0, ok: dOk, rej: dRej });\nlet total = st.samples.reduce((a, s) => a + s.dt, 0);\nwhile (total > JANELA_S && st.samples.length > 1) total -= st.samples.shift().dt;\ncontext.set(\"st\", st);\n\nconst sum = (k) => st.samples.reduce((a, s) => a + s[k], 0);\nconst planned = sum(\"planned\"), run = sum(\"run\"), ok = sum(\"ok\"), rej = sum(\"rej\");\nif (planned < 1) { node.status({ fill: \"grey\", shape: \"ring\", text: \"linha parada\" }); return null; }\n\nconst disp = run / planned;\nconst perf = run > 0 ? Math.min(1, (ok + rej) / ((TAXA_IDEAL / 60) * run)) : 0;\nconst qual = ok + rej > 0 ? ok / (ok + rej) : 1;\nconst oee = disp * perf * qual;\n\nconst ROOT = [env.get(\"UNS_PREFIX\"), env.get(\"UNS_BASE\"), env.get(\"UNS_LINE\")].filter(Boolean).join(\"/\");\nconst ts = new Date(now).toISOString();\nconst mk = (tag, v) => ({\n  topic: ROOT + \"/KPI/\" + tag,\n  payload: { value: Math.round(v * 1000) / 10, unit: \"%\", quality: \"GOOD\", timestamp: ts, janela: \"15min\", source: { calculado_por: \"Node-RED\" } },\n  retain: true,\n  qos: 1,\n});\nnode.status({ fill: \"green\", shape: \"dot\", text: \"OEE \" + (oee * 100).toFixed(1) + \"%\" });\nreturn [[mk(\"OEE\", oee), mk(\"Disponibilidade\", disp), mk(\"Performance\", perf), mk(\"Qualidade\", qual)]];\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 760,
+    "y": 340,
+    "wires": [
+      [
+        "c1000000000000c2"
+      ]
+    ]
+  },
+  {
+    "id": "c1000000000000c2",
+    "type": "mqtt out",
+    "z": "a1f0c0de00000001",
+    "name": "UNS · KPI",
+    "topic": "",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "b0b0c0de00000001",
+    "x": 1010,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "d1000000000000a1",
+    "type": "comment",
+    "z": "a1f0c0de00000002",
+    "name": "Assina as duas raízes do UNS e grava no TimescaleDB",
+    "info": "A tabela é criada automaticamente na partida (idempotente).",
+    "x": 280,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "d1000000000000b1",
+    "type": "inject",
+    "z": "a1f0c0de00000002",
+    "name": "criar tabela na partida",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "3",
+    "topic": "",
+    "x": 170,
+    "y": 100,
+    "wires": [
+      [
+        "d1000000000000b2"
+      ]
+    ]
+  },
+  {
+    "id": "d1000000000000b2",
+    "type": "postgresql",
+    "z": "a1f0c0de00000002",
+    "name": "CREATE uns_history",
+    "query": "CREATE EXTENSION IF NOT EXISTS timescaledb;\nCREATE TABLE IF NOT EXISTS uns_history (\n  time        TIMESTAMPTZ      NOT NULL,\n  source      TEXT             NOT NULL,\n  topic       TEXT             NOT NULL,\n  asset       TEXT,\n  tag         TEXT,\n  value_num   DOUBLE PRECISION,\n  value_text  TEXT,\n  quality     TEXT,\n  unit        TEXT,\n  latency_ms  DOUBLE PRECISION\n);\nSELECT create_hypertable('uns_history', by_range('time'), if_not_exists => TRUE);\nCREATE INDEX IF NOT EXISTS uns_history_asset_tag_time ON uns_history (asset, tag, time DESC);\nCREATE INDEX IF NOT EXISTS uns_history_source_time ON uns_history (source, time DESC);\nSELECT add_retention_policy('uns_history', INTERVAL '7 days', if_not_exists => TRUE);",
+    "postgreSQLConfig": "b0b0c0de00000003",
+    "split": false,
+    "rowsPerMsg": 1,
+    "outputs": 1,
+    "x": 430,
+    "y": 100,
+    "wires": [
+      [
+        "d1000000000000b9"
+      ]
+    ]
+  },
+  {
+    "id": "d1000000000000c1",
+    "type": "mqtt in",
+    "z": "a1f0c0de00000002",
+    "name": "nodered/#",
+    "topic": "nodered/#",
+    "qos": "0",
+    "datatype": "auto-detect",
+    "broker": "b0b0c0de00000001",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 180,
+    "wires": [
+      [
+        "d1000000000000c3"
+      ]
+    ]
+  },
+  {
+    "id": "d1000000000000c2",
+    "type": "mqtt in",
+    "z": "a1f0c0de00000002",
+    "name": "highbyte/#",
+    "topic": "highbyte/#",
+    "qos": "0",
+    "datatype": "auto-detect",
+    "broker": "b0b0c0de00000001",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 240,
+    "wires": [
+      [
+        "d1000000000000c3"
+      ]
+    ]
+  },
+  {
+    "id": "d1000000000000c3",
+    "type": "function",
+    "z": "a1f0c0de00000002",
+    "name": "UNS → linhas SQL",
+    "func": "// ============================================================\n// UNS -> linhas SQL (TimescaleDB)\n// Aceita os dois formatos que aparecem no broker:\n//  - uma tag por tópico:     {\"value\": 82.1, \"unit\": \"°C\", \"quality\": \"GOOD\", ...}\n//  - um ativo por tópico:    {\"Temperatura\": 82.1, \"Vazao\": 5400, ...}  (comum no HighByte)\n// ============================================================\nif (msg.retain) return null; // mensagem retida antiga (entrega inicial ao assinar)\n\n// latência só é medida quando o payload muda (heartbeats repetem o mesmo payload)\nconst ultimos = context.get(\"ultimos\") || {};\nconst raw = typeof msg.payload === \"string\" ? msg.payload : JSON.stringify(msg.payload);\nconst mudou = ultimos[msg.topic] !== raw;\nultimos[msg.topic] = raw;\ncontext.set(\"ultimos\", ultimos);\n\nconst segs = msg.topic.split(\"/\");\nconst source = segs[0];\nlet p = msg.payload;\nif (typeof p === \"string\") { try { p = JSON.parse(p); } catch (e) {} }\n\nconst now = Date.now();\nconst rows = [];\nfunction toNum(v) {\n  if (typeof v === \"number\") return Number.isFinite(v) ? v : null;\n  if (typeof v === \"boolean\") return v ? 1 : 0;\n  if (typeof v === \"string\" && v.trim() !== \"\" && Number.isFinite(Number(v))) return Number(v);\n  return null;\n}\nfunction row(asset, tag, v, meta) {\n  meta = meta || {};\n  const tsRaw = meta.timestamp || meta._timestamp || meta.Timestamp;\n  const ts = tsRaw ? Date.parse(tsRaw) : NaN;\n  const num = toNum(v);\n  const text = typeof v === \"string\" ? v : meta.text || (v !== null && typeof v === \"object\" ? JSON.stringify(v) : null);\n  rows.push([new Date(now).toISOString(), source, msg.topic, asset, tag, num, text,\n    meta.quality ? String(meta.quality).toUpperCase() : null, meta.unit || null,\n    mudou && Number.isFinite(ts) ? Math.max(0, now - ts) : null]);\n}\n\nif (p && typeof p === \"object\" && !Array.isArray(p)) {\n  if (\"value\" in p) {\n    row(segs[segs.length - 2], segs[segs.length - 1], p.value, p);\n  } else {\n    let asset = segs[segs.length - 1];\n    if ([\"tags\", \"data\", \"valores\"].includes(asset.toLowerCase())) asset = segs[segs.length - 2];\n    const meta = { timestamp: p._timestamp || p.timestamp || p.Timestamp };\n    for (const [k, v] of Object.entries(p)) {\n      if (k.startsWith(\"_\") || k === \"timestamp\" || k === \"Timestamp\") continue;\n      if (v !== null && typeof v === \"object\" && \"value\" in v) row(asset, k, v.value, Object.assign({}, meta, v));\n      else if (v === null || typeof v !== \"object\") row(asset, k, v, meta);\n    }\n  }\n} else {\n  row(segs[segs.length - 2], segs[segs.length - 1], p, {});\n}\nif (!rows.length) return null;\n\nconst cols = 10;\nconst values = rows.map((r, i) => \"(\" + r.map((_, j) => \"$\" + (i * cols + j + 1)).join(\",\") + \")\").join(\",\");\nmsg.query = \"INSERT INTO uns_history (time, source, topic, asset, tag, value_num, value_text, quality, unit, latency_ms) VALUES \" + values;\nmsg.params = rows.flat();\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 210,
+    "wires": [
+      [
+        "d1000000000000c4"
+      ]
+    ]
+  },
+  {
+    "id": "d1000000000000c4",
+    "type": "postgresql",
+    "z": "a1f0c0de00000002",
+    "name": "INSERT uns_history",
+    "query": "",
+    "postgreSQLConfig": "b0b0c0de00000003",
+    "split": false,
+    "rowsPerMsg": 1,
+    "outputs": 1,
+    "x": 580,
+    "y": 210,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "d1000000000000b9",
+    "type": "debug",
+    "z": "a1f0c0de00000002",
+    "name": "resultado",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "counter",
+    "x": 640,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "d1000000000000d1",
+    "type": "catch",
+    "z": "a1f0c0de00000002",
+    "name": "erros do historiador",
+    "scope": [
+      "d1000000000000c4",
+      "d1000000000000b2",
+      "d1000000000000c3"
+    ],
+    "uncaught": false,
+    "x": 170,
+    "y": 320,
+    "wires": [
+      [
+        "d1000000000000d2"
+      ]
+    ]
+  },
+  {
+    "id": "d1000000000000d2",
+    "type": "debug",
+    "z": "a1f0c0de00000002",
+    "name": "erro SQL",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": true,
+    "complete": "error",
+    "targetType": "msg",
+    "statusVal": "error.message",
+    "statusType": "msg",
+    "x": 400,
+    "y": 320,
+    "wires": []
+  }
+]

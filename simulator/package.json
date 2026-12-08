@@ -1,0 +1,19 @@
+{
+  "name": "uns-simulator",
+  "version": "1.0.0",
+  "description": "Simulador de linha de sorvete (Unilever UFS · PE · ICE · LINHA_1) com servidor OPC UA e visualizador do UNS",
+  "main": "src/server.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mqtt": "^5.14.0",
+    "node-opcua": "^2.150.0",
+    "ws": "^8.18.0"
+  }
+}

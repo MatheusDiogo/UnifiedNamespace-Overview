@@ -1,0 +1,61 @@
+# Ambiente local equivalente ao do Railway (opcional; útil para ensaiar a demo).
+#   docker compose up --build
+# Simulador: http://localhost:8080 · Node-RED: http://localhost:1880
+# Grafana:   http://localhost:3000 · HighByte: http://localhost:45245
+
+services:
+  mosquitto:
+    build: ./mosquitto
+    ports: ["1883:1883"]
+
+  simulator:
+    build: ./simulator
+    ports: ["8080:8080", "4840:4840"]
+    environment:
+      MQTT_URL: mqtt://mosquitto:1883
+      OPCUA_HOSTNAME: simulator
+      NODERED_URL: http://localhost:1880
+      GRAFANA_URL: http://localhost:3000
+      HIGHBYTE_URL: http://localhost:45245
+    depends_on: [mosquitto]
+
+  timescaledb:
+    build: ./timescaledb
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes: [tsdb:/var/lib/postgresql/data]
+
+  nodered:
+    build: ./nodered
+    ports: ["1880:1880"]
+    environment:
+      NODE_RED_PASSWORD: admin
+      OPCUA_ENDPOINT: opc.tcp://simulator:4840/UA/LINHA_1
+      MQTT_HOST: mosquitto
+      PGHOST: timescaledb
+      PGPASSWORD: postgres
+    volumes: [nodered:/data]
+    depends_on: [mosquitto, simulator, timescaledb]
+
+  grafana:
+    build: ./grafana
+    ports: ["3000:3000"]
+    environment:
+      PGHOST: timescaledb
+      PGPASSWORD: postgres
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      # local é http: cookie "secure" impediria o login
+      GF_SECURITY_COOKIE_SECURE: "false"
+      GF_SECURITY_COOKIE_SAMESITE: lax
+    depends_on: [timescaledb]
+
+  highbyte:
+    build: ./highbyte
+    ports: ["45245:45245", "8885:8885"]
+    volumes: [highbyte:/usr/local/highbyte/appData]
+    profiles: [highbyte] # docker compose --profile highbyte up
+
+volumes:
+  tsdb:
+  nodered:
+  highbyte:
