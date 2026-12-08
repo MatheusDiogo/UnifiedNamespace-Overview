@@ -188,7 +188,8 @@
       [
         "c1000000000000b5",
         "c1000000000000b7",
-        "c1000000000000b8"
+        "c1000000000000b8",
+        "c1000000000000f1"
       ]
     ]
   },
@@ -287,9 +288,9 @@
     "id": "c1000000000000c0",
     "type": "comment",
     "z": "a1f0c0de00000001",
-    "name": "KPI: OEE da linha calculado a partir do UNS (Envasadora_1)",
+    "name": "Indicadores calculados a partir do UNS e publicados de volta no UNS (KPI, desvios, alertas)",
     "info": "",
-    "x": 300,
+    "x": 380,
     "y": 280,
     "wires": []
   },
@@ -313,7 +314,8 @@
     "y": 340,
     "wires": [
       [
-        "c1000000000000b8"
+        "c1000000000000b8",
+        "c1000000000000f1"
       ]
     ]
   },
@@ -338,10 +340,30 @@
     ]
   },
   {
+    "id": "c1000000000000f1",
+    "type": "function",
+    "z": "a1f0c0de00000001",
+    "name": "Indicadores da linha",
+    "func": "// ============================================================\n// INDICADORES DA LINHA (calculados a partir do UNS e publicados no UNS)\n//   KPI/Estado_Linha          estado consolidado da linha\n//   KPI/Potes_Min             produção da linha (velocidade da envasadora)\n//   <Equipamento>/<Tag>_Desvio   PV x SP: desvio, %, tolerância e status\n//   Alertas/Ativos            lista de alertas ativos (com \"desde\")\n// ============================================================\nconst ESTADOS = { 0: \"PARADO\", 1: \"PRODUZINDO\", 2: \"FALHA\", 3: \"SETUP\", 4: \"AGUARDANDO\" };\n\n// tolerância de cada variável em relação ao setpoint (mesma unidade da tag)\nconst TOLERANCIA = {\n  \"Pasteurizador_1/Temperatura\": 1.5,\n  \"Freezer_1/Temperatura_Saida\": 0.5,\n  \"Freezer_1/Overrun\": 5,\n  \"Envasadora_1/Velocidade\": 5,\n  \"Envasadora_1/Peso_Medio\": 15,\n  \"Tunel_Endurecimento_1/Temperatura\": 2,\n};\nconst NIVEL_FILME_MIN = 10; // %\n\nconst st = context.get(\"st\") || { tags: {}, desde: {} };\n\n// mensagens do UNS: só guarda o último payload de cada tag\nif (msg.topic !== \"tick\") {\n  if (msg.uns) st.tags[msg.uns.asset + \"/\" + msg.uns.tag] = msg.payload;\n  context.set(\"st\", st);\n  return null;\n}\n\nconst ROOT = [env.get(\"UNS_PREFIX\"), env.get(\"UNS_BASE\"), env.get(\"UNS_LINE\")].filter(Boolean).join(\"/\");\nconst ts = new Date().toISOString();\nconst r = (v, d) => (v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d));\nconst get = (k) => st.tags[k];\nconst out = [];\nconst pub = (sub, payload) => out.push({\n  topic: ROOT + \"/\" + sub,\n  payload: Object.assign({ quality: \"GOOD\" }, payload, { timestamp: ts, source: { calculado_por: \"Node-RED\" } }),\n  retain: true,\n  qos: 1,\n});\n\n// ---- estado de cada equipamento e da linha\nconst estado = {};\nfor (const [k, p] of Object.entries(st.tags)) {\n  const [asset, tag] = k.split(\"/\");\n  if (tag === \"Estado\") estado[asset] = p.value;\n}\nconst codigos = Object.values(estado);\nif (codigos.length) {\n  let linha;\n  if (codigos.includes(2)) linha = 2;\n  else if (codigos.includes(3)) linha = 3;\n  else if (codigos.every((c) => c === 1)) linha = 1;\n  else if (codigos.every((c) => c === 0)) linha = 0;\n  else linha = 4;\n  pub(\"KPI/Estado_Linha\", { value: linha, text: ESTADOS[linha] });\n}\n\n// ---- produção\nconst vel = get(\"Envasadora_1/Velocidade\");\nif (vel) pub(\"KPI/Potes_Min\", { value: r(vel.value, 1), unit: \"potes/min\", quality: vel.quality });\n\n// ---- desvios em relação ao setpoint\nconst alertas = [];\nfor (const [k, tol] of Object.entries(TOLERANCIA)) {\n  const pv = get(k), sp = get(k + \"_SP\");\n  if (!pv || !sp || typeof pv.value !== \"number\" || typeof sp.value !== \"number\") continue;\n  const [asset, tag] = k.split(\"/\");\n  const desvio = pv.value - sp.value;\n  const pct = sp.value !== 0 ? (100 * desvio) / Math.abs(sp.value) : null;\n  // sensor com qualidade ruim: o desvio não é confiável (o alerta de qualidade já cobre)\n  const status = pv.quality && pv.quality !== \"GOOD\" ? \"QUALIDADE_RUIM\"\n    : estado[asset] !== 1 ? \"FORA_DE_PRODUCAO\"\n    : Math.abs(desvio) > 2 * tol ? \"CRÍTICO\"\n    : Math.abs(desvio) > tol ? \"ALERTA\" : \"OK\";\n  pub(asset + \"/\" + tag + \"_Desvio\", {\n    value: r(desvio, 3), unit: pv.unit, pv: r(pv.value, 3), sp: r(sp.value, 3),\n    percentual: r(pct, 2), tolerancia: tol, status, quality: pv.quality,\n  });\n  if (status === \"ALERTA\" || status === \"CRÍTICO\") {\n    alertas.push({ severidade: status, equipamento: asset, alerta: tag + \" fora do setpoint\",\n      detalhe: \"PV \" + r(pv.value, 2) + \" · SP \" + r(sp.value, 2) + \" · tolerância ±\" + tol });\n  }\n}\n\n// ---- equipamentos fora de produção\nfor (const [asset, c] of Object.entries(estado)) {\n  if (c === 1) continue;\n  alertas.push({\n    severidade: c === 2 ? \"CRÍTICO\" : c === 3 ? \"INFO\" : \"ALERTA\",\n    equipamento: asset,\n    alerta: \"Equipamento em \" + (ESTADOS[c] || c),\n    detalhe: c === 4 ? \"bloqueado por outro equipamento da linha\" : \"\",\n  });\n}\n\n// ---- qualidade OPC UA ruim\nfor (const [k, p] of Object.entries(st.tags)) {\n  if (p.quality && p.quality !== \"GOOD\") {\n    const [asset, tag] = k.split(\"/\");\n    alertas.push({ severidade: \"CRÍTICO\", equipamento: asset, alerta: tag + \" com qualidade \" + p.quality, detalhe: \"falha de sensor ou de comunicação\" });\n  }\n}\n\n// ---- consumíveis\nconst filme = get(\"Embaladora_1/Nivel_Filme\");\nif (filme && filme.value < NIVEL_FILME_MIN) {\n  alertas.push({ severidade: \"ALERTA\", equipamento: \"Embaladora_1\", alerta: \"Bobina de filme acabando\", detalhe: \"nível \" + r(filme.value, 1) + \" %\" });\n}\n\n// ---- \"desde\": quando cada alerta apareceu\nconst desde = {};\nfor (const a of alertas) {\n  const key = a.equipamento + \"|\" + a.alerta;\n  a.desde = st.desde[key] || ts;\n  desde[key] = a.desde;\n}\nst.desde = desde;\ncontext.set(\"st\", st);\n\nconst ORDEM = { \"CRÍTICO\": 0, \"ALERTA\": 1, \"INFO\": 2 };\nalertas.sort((x, y) => ORDEM[x.severidade] - ORDEM[y.severidade] || x.equipamento.localeCompare(y.equipamento));\nconst criticos = alertas.filter((a) => a.severidade === \"CRÍTICO\").length;\npub(\"Alertas/Ativos\", { value: alertas.length, criticos, alertas });\n\nnode.status({ fill: criticos ? \"red\" : alertas.length ? \"yellow\" : \"green\", shape: \"dot\", text: alertas.length + \" alerta(s), \" + criticos + \" crítico(s)\" });\nreturn [out];\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 760,
+    "y": 400,
+    "wires": [
+      [
+        "c1000000000000c2"
+      ]
+    ]
+  },
+  {
     "id": "c1000000000000c2",
     "type": "mqtt out",
     "z": "a1f0c0de00000001",
-    "name": "UNS · KPI",
+    "name": "UNS · indicadores",
     "topic": "",
     "qos": "1",
     "retain": "true",
@@ -351,8 +373,8 @@
     "correl": "",
     "expiry": "",
     "broker": "b0b0c0de00000001",
-    "x": 1010,
-    "y": 340,
+    "x": 1030,
+    "y": 370,
     "wires": []
   },
   {
@@ -389,7 +411,7 @@
     "type": "postgresql",
     "z": "a1f0c0de00000002",
     "name": "CREATE uns_history",
-    "query": "CREATE EXTENSION IF NOT EXISTS timescaledb;\nCREATE TABLE IF NOT EXISTS uns_history (\n  time        TIMESTAMPTZ      NOT NULL,\n  source      TEXT             NOT NULL,\n  topic       TEXT             NOT NULL,\n  asset       TEXT,\n  tag         TEXT,\n  value_num   DOUBLE PRECISION,\n  value_text  TEXT,\n  quality     TEXT,\n  unit        TEXT,\n  latency_ms  DOUBLE PRECISION\n);\nSELECT create_hypertable('uns_history', by_range('time'), if_not_exists => TRUE);\nCREATE INDEX IF NOT EXISTS uns_history_asset_tag_time ON uns_history (asset, tag, time DESC);\nCREATE INDEX IF NOT EXISTS uns_history_source_time ON uns_history (source, time DESC);\nSELECT add_retention_policy('uns_history', INTERVAL '7 days', if_not_exists => TRUE);",
+    "query": "CREATE EXTENSION IF NOT EXISTS timescaledb;\nCREATE TABLE IF NOT EXISTS uns_history (\n  time        TIMESTAMPTZ      NOT NULL,\n  source      TEXT             NOT NULL,\n  topic       TEXT             NOT NULL,\n  asset       TEXT,\n  tag         TEXT,\n  value_num   DOUBLE PRECISION,\n  value_text  TEXT,\n  quality     TEXT,\n  unit        TEXT,\n  latency_ms  DOUBLE PRECISION,\n  payload     JSONB\n);\nALTER TABLE uns_history ADD COLUMN IF NOT EXISTS payload JSONB;\nSELECT create_hypertable('uns_history', by_range('time'), if_not_exists => TRUE);\nCREATE INDEX IF NOT EXISTS uns_history_asset_tag_time ON uns_history (asset, tag, time DESC);\nCREATE INDEX IF NOT EXISTS uns_history_source_time ON uns_history (source, time DESC);\nSELECT add_retention_policy('uns_history', INTERVAL '7 days', if_not_exists => TRUE);",
     "postgreSQLConfig": "b0b0c0de00000003",
     "split": false,
     "rowsPerMsg": 1,
@@ -449,7 +471,7 @@
     "type": "function",
     "z": "a1f0c0de00000002",
     "name": "UNS → linhas SQL",
-    "func": "// ============================================================\n// UNS -> linhas SQL (TimescaleDB)\n// Aceita os dois formatos que aparecem no broker:\n//  - uma tag por tópico:     {\"value\": 82.1, \"unit\": \"°C\", \"quality\": \"GOOD\", ...}\n//  - um ativo por tópico:    {\"Temperatura\": 82.1, \"Vazao\": 5400, ...}  (comum no HighByte)\n// ============================================================\nif (msg.retain) return null; // mensagem retida antiga (entrega inicial ao assinar)\n\n// latência só é medida quando o payload muda (heartbeats repetem o mesmo payload)\nconst ultimos = context.get(\"ultimos\") || {};\nconst raw = typeof msg.payload === \"string\" ? msg.payload : JSON.stringify(msg.payload);\nconst mudou = ultimos[msg.topic] !== raw;\nultimos[msg.topic] = raw;\ncontext.set(\"ultimos\", ultimos);\n\nconst segs = msg.topic.split(\"/\");\nconst source = segs[0];\nlet p = msg.payload;\nif (typeof p === \"string\") { try { p = JSON.parse(p); } catch (e) {} }\n\nconst now = Date.now();\nconst rows = [];\nfunction toNum(v) {\n  if (typeof v === \"number\") return Number.isFinite(v) ? v : null;\n  if (typeof v === \"boolean\") return v ? 1 : 0;\n  if (typeof v === \"string\" && v.trim() !== \"\" && Number.isFinite(Number(v))) return Number(v);\n  return null;\n}\nfunction row(asset, tag, v, meta) {\n  meta = meta || {};\n  const tsRaw = meta.timestamp || meta._timestamp || meta.Timestamp;\n  const ts = tsRaw ? Date.parse(tsRaw) : NaN;\n  const num = toNum(v);\n  const text = typeof v === \"string\" ? v : meta.text || (v !== null && typeof v === \"object\" ? JSON.stringify(v) : null);\n  rows.push([new Date(now).toISOString(), source, msg.topic, asset, tag, num, text,\n    meta.quality ? String(meta.quality).toUpperCase() : null, meta.unit || null,\n    mudou && Number.isFinite(ts) ? Math.max(0, now - ts) : null]);\n}\n\nif (p && typeof p === \"object\" && !Array.isArray(p)) {\n  if (\"value\" in p) {\n    row(segs[segs.length - 2], segs[segs.length - 1], p.value, p);\n  } else {\n    let asset = segs[segs.length - 1];\n    if ([\"tags\", \"data\", \"valores\"].includes(asset.toLowerCase())) asset = segs[segs.length - 2];\n    const meta = { timestamp: p._timestamp || p.timestamp || p.Timestamp };\n    for (const [k, v] of Object.entries(p)) {\n      if (k.startsWith(\"_\") || k === \"timestamp\" || k === \"Timestamp\") continue;\n      if (v !== null && typeof v === \"object\" && \"value\" in v) row(asset, k, v.value, Object.assign({}, meta, v));\n      else if (v === null || typeof v !== \"object\") row(asset, k, v, meta);\n    }\n  }\n} else {\n  row(segs[segs.length - 2], segs[segs.length - 1], p, {});\n}\nif (!rows.length) return null;\n\nconst cols = 10;\nconst values = rows.map((r, i) => \"(\" + r.map((_, j) => \"$\" + (i * cols + j + 1)).join(\",\") + \")\").join(\",\");\nmsg.query = \"INSERT INTO uns_history (time, source, topic, asset, tag, value_num, value_text, quality, unit, latency_ms) VALUES \" + values;\nmsg.params = rows.flat();\nreturn msg;\n",
+    "func": "// ============================================================\n// UNS -> linhas SQL (TimescaleDB)\n// Aceita os dois formatos que aparecem no broker:\n//  - uma tag por tópico:     {\"value\": 82.1, \"unit\": \"°C\", \"quality\": \"GOOD\", ...}\n//  - um ativo por tópico:    {\"Temperatura\": 82.1, \"Vazao\": 5400, ...}  (comum no HighByte)\n// ============================================================\nif (msg.retain) return null; // mensagem retida antiga (entrega inicial ao assinar)\n\n// latência só é medida quando o payload muda (heartbeats repetem o mesmo payload)\nconst ultimos = context.get(\"ultimos\") || {};\nconst raw = typeof msg.payload === \"string\" ? msg.payload : JSON.stringify(msg.payload);\nconst mudou = ultimos[msg.topic] !== raw;\nultimos[msg.topic] = raw;\ncontext.set(\"ultimos\", ultimos);\n\nconst segs = msg.topic.split(\"/\");\nconst source = segs[0];\nlet p = msg.payload;\nif (typeof p === \"string\") { try { p = JSON.parse(p); } catch (e) {} }\n\nconst now = Date.now();\nconst rows = [];\nfunction toNum(v) {\n  if (typeof v === \"number\") return Number.isFinite(v) ? v : null;\n  if (typeof v === \"boolean\") return v ? 1 : 0;\n  if (typeof v === \"string\" && v.trim() !== \"\" && Number.isFinite(Number(v))) return Number(v);\n  return null;\n}\nfunction row(asset, tag, v, meta, payload) {\n  meta = meta || {};\n  const tsRaw = meta.timestamp || meta._timestamp || meta.Timestamp;\n  const ts = tsRaw ? Date.parse(tsRaw) : NaN;\n  const num = toNum(v);\n  const text = typeof v === \"string\" ? v : meta.text || (v !== null && typeof v === \"object\" ? JSON.stringify(v) : null);\n  rows.push([new Date(now).toISOString(), source, msg.topic, asset, tag, num, text,\n    meta.quality ? String(meta.quality).toUpperCase() : null, meta.unit || null,\n    mudou && Number.isFinite(ts) ? Math.max(0, now - ts) : null,\n    payload && typeof payload === \"object\" ? JSON.stringify(payload) : null]);\n}\n\nif (p && typeof p === \"object\" && !Array.isArray(p)) {\n  if (\"value\" in p) {\n    row(segs[segs.length - 2], segs[segs.length - 1], p.value, p, p);\n  } else {\n    let asset = segs[segs.length - 1];\n    if ([\"tags\", \"data\", \"valores\"].includes(asset.toLowerCase())) asset = segs[segs.length - 2];\n    const meta = { timestamp: p._timestamp || p.timestamp || p.Timestamp };\n    for (const [k, v] of Object.entries(p)) {\n      if (k.startsWith(\"_\") || k === \"timestamp\" || k === \"Timestamp\") continue;\n      if (v !== null && typeof v === \"object\" && \"value\" in v) row(asset, k, v.value, Object.assign({}, meta, v), v);\n      else if (v === null || typeof v !== \"object\") row(asset, k, v, meta);\n    }\n  }\n} else {\n  row(segs[segs.length - 2], segs[segs.length - 1], p, {});\n}\nif (!rows.length) return null;\n\nconst cols = 11;\nconst values = rows.map((r, i) => \"(\" + r.map((_, j) => \"$\" + (i * cols + j + 1)).join(\",\") + \")\").join(\",\");\nmsg.query = \"INSERT INTO uns_history (time, source, topic, asset, tag, value_num, value_text, quality, unit, latency_ms, payload) VALUES \" + values;\nmsg.params = rows.flat();\nreturn msg;\n",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,

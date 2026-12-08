@@ -48,7 +48,13 @@ nodered/unilever/UFS/LATAM/BRAZIL/PE/ICE/LINHA_1/
 ├── Tunel_Endurecimento_1/  Temperatura (+_SP) · Velocidade_Esteira · Estado
 ├── Embaladora_1/           Velocidade · Contador_Caixas · Nivel_Filme · Estado
 ├── Robo_1/                 Ciclos · Tempo_Ciclo · Paletes_Completos · Torque_J1 · Estado
-└── KPI/                    OEE · Disponibilidade · Performance · Qualidade   (calculados no Node-RED)
+├── KPI/                    OEE · Disponibilidade · Performance · Qualidade · Estado_Linha · Potes_Min
+└── Alertas/                Ativos   (lista de alertas com severidade e "desde")
+
+Além disso, cada variável com setpoint ganha um tópico `<Tag>_Desvio`
+(ex.: `Freezer_1/Overrun_Desvio`) com PV, SP, desvio %, tolerância e status.
+KPIs, desvios e alertas são calculados no Node-RED **a partir do UNS** e publicados de volta nele:
+o Grafana (ou qualquer outro consumidor) só lê.
 ```
 
 Payload de cada tag (publicado com *retain*):
@@ -59,8 +65,7 @@ Payload de cada tag (publicado com *retain*):
   "source": { "protocol": "OPC UA", "nodeId": "ns=1;s=ENV01.VEL_ATUAL" } }
 ```
 
-`_SP` são os setpoints (ex.: `Temperatura_SP`), ajustados na página do simulador. O Grafana compara cada
-variável com o seu setpoint e gera alertas quando ela sai da tolerância.
+`_SP` são os setpoints (ex.: `Temperatura_SP`), ajustados na página do simulador.
 
 O prefixo `nodered/` (e `highbyte/`) existe para comparar as duas ferramentas lado a lado. Num UNS de
 produção, a raiz seria direto `unilever/...` (no Node-RED, basta definir `UNS_PREFIX` vazio).

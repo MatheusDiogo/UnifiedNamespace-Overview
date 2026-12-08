@@ -10,8 +10,10 @@ CREATE TABLE IF NOT EXISTS uns_history (
   value_text  TEXT,
   quality     TEXT,
   unit        TEXT,
-  latency_ms  DOUBLE PRECISION
+  latency_ms  DOUBLE PRECISION,
+  payload     JSONB
 );
+ALTER TABLE uns_history ADD COLUMN IF NOT EXISTS payload JSONB;
 SELECT create_hypertable('uns_history', by_range('time'), if_not_exists => TRUE);
 CREATE INDEX IF NOT EXISTS uns_history_asset_tag_time ON uns_history (asset, tag, time DESC);
 CREATE INDEX IF NOT EXISTS uns_history_source_time ON uns_history (source, time DESC);
